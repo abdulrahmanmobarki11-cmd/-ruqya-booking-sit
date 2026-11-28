@@ -31,6 +31,8 @@ export interface ContactSettings {
   email: string;
   /** بيانات التحويل البنكي (اسم المستفيد، البنك، الآيبان) — تظهر في رسالة طلب الدفع */
   bankDetails: string;
+  /** رابط موقع الرقية على الخريطة — يظهر للعميل وفي رسائل التأكيد والتذكير */
+  mapUrl: string;
 }
 export interface PrivacySettings {
   storeRequestAttachments: boolean;
@@ -47,19 +49,21 @@ export interface MessageTemplates {
 
 export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
-export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "" };
+export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "",
+  // موقع الرقية كما زوّده صاحب الخدمة
+  mapUrl: "https://maps.app.goo.gl/wYWD5FYLKw3CpoxD6" };
 export const DEFAULT_PRIVACY: PrivacySettings = { storeRequestAttachments: false, attachmentRetentionDays: 30, anonymizeAfterDays: 0 };
 export const DEFAULT_AI: AiSettings = { enabled: false, monthlyBudgetUsd: null };
 export const DEFAULT_TEMPLATES: MessageTemplates = {
   confirmation:
-    "تم تأكيد حجزك ✅\nالخدمة: {service}\nرقم الحجز: {reference}\nالمريض: {name}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ المدفوع: {amount}\n\n{attendance}\n\nللتواصل: {contact}",
-  reminder: "تذكير بموعدك\nرقم الحجز: {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nللتواصل: {contact}",
+    "تم تأكيد حجزك ✅\nالخدمة: {service}\nرقم الحجز: {reference}\nالمريض: {name}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ المدفوع: {amount}\nالموقع: {location}\n\n{attendance}\n\nللتواصل: {contact}",
+  reminder: "تذكير بموعدك\nرقم الحجز: {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالموقع: {location}\nللتواصل: {contact}",
   customerWhatsapp: "السلام عليكم، لدي حجز رقم {reference} بتاريخ {date} الساعة {time}.",
   paymentRequest:
     "السلام عليكم {name}،\nاستلمنا طلب حجزك رقم {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ: {amount}\n\nلتأكيد الموعد يُرجى التحويل البنكي وإرسال صورة الإيصال هنا قبل: {deadline}\n{bank}\n\nفي حال عدم السداد خلال المهلة يُلغى الموعد.",
   confirmationEn:
-    "Your booking is confirmed ✅\nService: {service}\nBooking number: {reference}\nPatient: {name}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount paid: {amount}\n\n{attendance}\n\nContact: {contact}",
-  reminderEn: "Appointment reminder\nBooking number: {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nContact: {contact}",
+    "Your booking is confirmed ✅\nService: {service}\nBooking number: {reference}\nPatient: {name}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount paid: {amount}\nLocation: {location}\n\n{attendance}\n\nContact: {contact}",
+  reminderEn: "Appointment reminder\nBooking number: {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nLocation: {location}\nContact: {contact}",
   paymentRequestEn:
     "Hello {name},\nWe received your booking request {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount: {amount}\n\nTo confirm your appointment, please make a bank transfer and send a photo of the receipt here before: {deadline}\n{bank}\n\nIf payment is not made in time, the appointment will be cancelled.",
   cancelledUnpaidEn:

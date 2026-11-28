@@ -351,6 +351,7 @@ describe("لغة العميل", () => {
     const n = await getDb().selectFrom("notifications").select("body").where("booking_id", "=", b.id).executeTakeFirstOrThrow();
     expect(n.body).toContain("Your booking is confirmed");
     expect(n.body).toContain("Please arrive 15 minutes before");
+    expect(n.body).toContain("Location: https://maps.app.goo.gl/");
     expect(n.body).toMatch(/AH/);
 
     const s2 = (await getDaySlots(day2)).slots.find((x) => x.state === "available")!;

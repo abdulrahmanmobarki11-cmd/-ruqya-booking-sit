@@ -119,10 +119,13 @@ export async function saveContactAction(_: ActionResult, fd: FormData): Promise<
   const user = await requireUser("schedule.manage");
   const wa = str(fd, "coordinatorWhatsapp");
   const normalized = wa ? normalizePhone(wa) : "";
+  const map = str(fd, "mapUrl");
+  if (map && !/^https:\/\/[^\s]+$/.test(map)) return { error: "رابط الموقع يجب أن يبدأ بـ https://" };
   if (wa && !normalized) return { error: "رقم واتساب المنسق غير صالح" };
   await saveSetting("contact", {
     coordinatorWhatsapp: normalized ?? "", displayPhone: str(fd, "displayPhone").slice(0, 30), email: str(fd, "email").slice(0, 120),
     bankDetails: String(fd.get("bankDetails") ?? "").trim().slice(0, 500),
+    mapUrl: str(fd, "mapUrl").slice(0, 500),
   }, user.id);
   await audit(user, "settings.contact");
   revalidatePath("/coordinator/schedule");

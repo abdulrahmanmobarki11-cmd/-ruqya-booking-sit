@@ -30,7 +30,7 @@ export default async function Messages() {
       </div>
       <section className="card">
         <h2>القوالب</h2>
-        <p className="small muted">المتغيرات: {"{name} {service} {reference} {date} {time} {amount} {contact} {attendance} {deadline} {bank} {link}"}. عند تفعيل Cloud API يجب أن يطابق نص القالب المعتمد لدى Meta هذا النص، لأن Meta ترسل نصها المعتمد مع المتغيرات.</p>
+        <p className="small muted">المتغيرات: {"{name} {service} {reference} {date} {time} {amount} {contact} {attendance} {deadline} {bank} {link} {location}"}. عند تفعيل Cloud API يجب أن يطابق نص القالب المعتمد لدى Meta هذا النص، لأن Meta ترسل نصها المعتمد مع المتغيرات.</p>
         <ActionForm action={saveTemplatesAction}>
           <TemplatePreview name="confirmation" label="رسالة تأكيد الحجز" initial={templates.confirmation} sample={{ ...SAMPLE_VARS }} />
           <TemplatePreview name="paymentRequest" label="رسالة طلب الدفع (تحويل بنكي)" initial={templates.paymentRequest} sample={{ ...SAMPLE_VARS }} />

@@ -5,6 +5,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { db } from "@/lib/db";
 import { getBookingForCustomer, MANUAL_PROVIDER } from "@/lib/booking/service";
 import { waLink } from "@/lib/notifications/templates";
+import { MapButton } from "@/components/MapButton";
 import { contentFor } from "@/lib/i18n/content";
 import { t, t as dict } from "@/lib/i18n/dict";
 import { fmtDay, fmtSar, fmtTime, fmtWhen } from "@/lib/i18n/format";
@@ -74,6 +75,7 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
   const attendance = content.attendanceNotes && (
     <div className="alert alert-info" style={{ whiteSpace: "pre-line", marginTop: 16 }}><strong>{d.attendance}</strong>{"\n"}{content.attendanceNotes}</div>
   );
+  const mapButton = contact.mapUrl ? <div style={{ marginTop: 12 }}><MapButton url={contact.mapUrl} label={d.mapBtn} /></div> : null;
   const waButton = contact.coordinatorWhatsapp && (
     <a className="btn btn-wa btn-block" style={{ marginTop: 16 }} href={waLink(contact.coordinatorWhatsapp, waText)} target="_blank" rel="noopener noreferrer">
       {d.waCoordinator}
@@ -93,6 +95,7 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
           <h1>{d.requestTitle}</h1>
           {details}
           {attendance}
+          {mapButton}
           {waButton}
           <p className="small muted" style={{ marginTop: 12 }}>{d.keepPage}</p>
         </div>
@@ -117,6 +120,7 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
           <h1>{confirmed ? d.confirmTitle : d.statusTitle}</h1>
           {details}
           {confirmed && attendance}
+          {confirmed && mapButton}
           {waButton}
           <p className="small muted" style={{ marginTop: 12 }}>{d.changeOrRefund[0]}<Link href="/policy">{d.changeOrRefund[1]}</Link>{d.changeOrRefund[2]}</p>
         </div>

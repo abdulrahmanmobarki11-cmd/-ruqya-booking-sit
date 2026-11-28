@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n/dict";
 import { getLang } from "@/lib/i18n/locale";
 import { getSetting } from "@/lib/settings";
 import { waLink } from "@/lib/notifications/templates";
+import { MapButton } from "@/components/MapButton";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: t(await getLang()).contactTitle };
@@ -25,6 +26,7 @@ export default async function Contact({ searchParams }: { searchParams: Promise<
         ) : (
           <div className="alert alert-info">{d.contactNone}</div>
         )}
+        <MapButton url={contact.mapUrl} label={d.mapBtn} />
         {contact.displayPhone && <p>{d.phone}: <a href={`tel:${contact.displayPhone}`} dir="ltr">{contact.displayPhone}</a></p>}
         {contact.email && <p>{d.email}: <a href={`mailto:${contact.email}`} dir="ltr">{contact.email}</a></p>}
       </div>

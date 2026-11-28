@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Announcements } from "@/components/Announcements";
 import { Prose } from "@/components/Prose";
+import { MapButton } from "@/components/MapButton";
 import { getCalendar } from "@/lib/booking/availability";
 import { getPublicContent } from "@/lib/content";
 import { contentFor } from "@/lib/i18n/content";
@@ -15,7 +16,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const d = t(lang);
   const { content: raw, isPreview } = await getPublicContent(sp.preview);
   const content = contentFor(raw, lang);
-  const [booking, { nearest }] = await Promise.all([getSetting("booking"), getCalendar()]);
+  const [booking, { nearest }, contact] = await Promise.all([getSetting("booking"), getCalendar(), getSetting("contact")]);
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
       {isPreview && <div className="alert alert-info">{d.previewNote}</div>}
@@ -45,6 +46,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         <section className="card">
           <h2>{d.attendance}</h2>
           <p style={{ whiteSpace: "pre-line", margin: 0 }}>{content.attendanceNotes}</p>
+          {contact.mapUrl && <div style={{ marginTop: 12 }}><MapButton url={contact.mapUrl} label={d.mapBtn} /></div>}
         </section>
       )}
       <section className="card">

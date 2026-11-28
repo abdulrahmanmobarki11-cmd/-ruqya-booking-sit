@@ -157,6 +157,8 @@ export default async function SchedulePage() {
             <div className="field"><label>رقم يظهر للعملاء (اختياري)</label><input name="displayPhone" defaultValue={contact.displayPhone} dir="ltr" /></div>
             <div className="field"><label>بريد التواصل (اختياري)</label><input name="email" type="email" defaultValue={contact.email} dir="ltr" /></div>
           </div>
+          <div className="field"><label htmlFor="mapUrl">رابط موقع الرقية على الخريطة (يظهر للعميل وفي رسائل التأكيد والتذكير)</label>
+            <input id="mapUrl" name="mapUrl" defaultValue={contact.mapUrl} dir="ltr" placeholder="https://maps.app.goo.gl/..." /></div>
           <div className="field"><label htmlFor="bankDetails">بيانات التحويل البنكي (تظهر في رسالة طلب الدفع)</label>
             <textarea id="bankDetails" name="bankDetails" defaultValue={contact.bankDetails} placeholder={"اسم المستفيد: …\nالبنك: مصرف الراجحي\nالآيبان: SA…"} style={{ minHeight: 90 }} /></div>
           <SubmitButton>حفظ</SubmitButton>

@@ -25,6 +25,7 @@ export async function buildBookingMessage(b: Booking, kind: MessageKind) {
   const lang = b.lang === "en" ? "en" : "ar";
   const vars = bookingVars(b, lang === "en" ? content.serviceNameEn : content.serviceName, contact.coordinatorWhatsapp || contact.displayPhone, {
     attendance: lang === "en" ? content.attendanceNotesEn : content.attendanceNotes, bank: contact.bankDetails, link: `${appUrl()}/book`,
+    location: contact.mapUrl,
   }, lang);
   const body = renderTemplate(templates[TEMPLATE_KEY[lang][kind]], vars);
   return { body, vars, waUrl: b.customer_phone !== "—" ? waLink(b.customer_phone, body) : null };
