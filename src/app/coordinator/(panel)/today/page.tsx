@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { PatientTags } from "@/components/PatientTags";
+import { LangBadge } from "@/components/LangBadge";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { STAGE_AR } from "@/lib/booking/visit";
@@ -100,7 +101,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                     {r.status === "completed" ? "حضر" : r.status === "no_show" ? "غائب" : unpaid ? "غير مؤكد / غير مدفوع" : r.visit_stage ? STAGE_AR[r.visit_stage] : "لم يصل"}
                   </span>
                 </div>
-                <div style={{ marginTop: 4 }}><PatientTags s={s} periodLabels={labels} /></div>
+                <div style={{ marginTop: 4 }}><PatientTags s={s} periodLabels={labels} /> <LangBadge lang={r.lang} /></div>
                 {!unpaid && (
                   <div className="q-actions no-print">
                     {r.status === "confirmed" && !r.visit_stage && <><StageBtn id={r.id} stage="car" label="وصل — في السيارة" /><StageBtn id={r.id} stage="hall" label="دخل الصالة" cls="btn btn-secondary btn-sm" /></>}

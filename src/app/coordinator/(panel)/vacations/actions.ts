@@ -50,6 +50,8 @@ export async function saveAnnouncementAction(_: ActionResult, fd: FormData): Pro
   const values = {
     title: String(fd.get("title") ?? "").trim().slice(0, 120),
     body: String(fd.get("body") ?? "").trim().slice(0, 1000),
+    title_en: String(fd.get("titleEn") ?? "").trim().slice(0, 120) || null,
+    body_en: String(fd.get("bodyEn") ?? "").trim().slice(0, 1000) || null,
     vacation_id: String(fd.get("vacationId") ?? "") || null,
     is_visible: fd.get("isVisible") === "1",
     show_from: parseLocal(fd.get("showFrom")),

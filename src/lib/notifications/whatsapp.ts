@@ -9,7 +9,7 @@ import { integrationStatus } from "@/lib/env";
  */
 export type SendResult = { status: "sent" | "failed" | "pending_setup"; providerMessageId: string | null; error: string | null };
 
-export async function sendWhatsAppTemplate(toPhone: string, template: string | undefined, params: string[]): Promise<SendResult> {
+export async function sendWhatsAppTemplate(toPhone: string, template: string | undefined, params: string[], langCode?: string): Promise<SendResult> {
   if (!integrationStatus().whatsapp.configured || !template) {
     return { status: "pending_setup", providerMessageId: null, error: "خدمة واتساب غير مفعّلة" };
   }
@@ -25,7 +25,7 @@ export async function sendWhatsAppTemplate(toPhone: string, template: string | u
         type: "template",
         template: {
           name: template,
-          language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "ar" },
+          language: { code: langCode || process.env.WHATSAPP_TEMPLATE_LANG || "ar" },
           components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }],
         },
       }),

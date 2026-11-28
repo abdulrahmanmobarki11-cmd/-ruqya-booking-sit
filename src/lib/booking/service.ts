@@ -6,13 +6,34 @@ import { appUrl } from "@/lib/env";
 import { getProvider } from "@/lib/payments";
 import { getSetting } from "@/lib/settings";
 import { addDays, formatDayAr, isValidDay } from "@/lib/time";
+import { fmtDay } from "@/lib/i18n/format";
 import { checkGap, eligibilityFor } from "@/lib/patients/rules";
 import { getDaySlots, isDayBookable, releaseExpiredHolds } from "./availability";
 import { logBookingEvent } from "./events";
 import { SLOT_OCCUPYING } from "./statuses";
 
+export type BookingErrorCode = "invalid" | "day_closed" | "slot_unavailable" | "day_full" | "payment_unavailable" | "too_soon" | "policy_changed" | "taken";
 export class BookingError extends Error {
-  constructor(public code: "invalid" | "day_closed" | "slot_unavailable" | "day_full" | "payment_unavailable" | "too_soon", message: string) { super(message); }
+  constructor(public code: BookingErrorCode, message: string, public data: { earliestDay?: string; gapDays?: number } = {}) { super(message); }
+}
+
+/** رسائل أخطاء الحجز بلغة العميل. */
+export function bookingErrorText(e: BookingError, lang: "ar" | "en"): string {
+  const d = e.data.earliestDay ? fmtDay(e.data.earliestDay, lang) : "";
+  const M: Record<BookingErrorCode, [string, string]> = {
+    invalid: ["بيانات غير صالحة", "Invalid details"],
+    day_closed: ["هذا اليوم غير متاح للحجز", "This day is not open for booking"],
+    slot_unavailable: ["هذا الموعد لم يعد متاحًا، يرجى اختيار موعد آخر", "This time is no longer available. Please choose another."],
+    taken: ["سبقك أحد إلى هذا الموعد، يرجى اختيار موعد آخر", "Someone just booked this time. Please choose another."],
+    day_full: ["اكتمل الحجز لهذا اليوم", "This day is fully booked"],
+    payment_unavailable: ["تعذر الاتصال ببوابة الدفع حاليًا. لم يُحجز الموعد، يرجى المحاولة لاحقًا.", "We couldn't reach the payment provider. The appointment was not booked; please try again later."],
+    policy_changed: ["تم تحديث السياسات. يرجى مراجعتها والموافقة عليها من جديد.", "Our policies were updated. Please review and accept them again."],
+    too_soon: [
+      `يمكن للمريض الحجز مرة كل ${e.data.gapDays ?? ""} يومًا. أقرب تاريخ متاح له: ${d}. للاستثناء تواصل مع المنسق.`,
+      `Appointments can be booked once every ${e.data.gapDays ?? ""} days. The earliest date available: ${d}. Contact the coordinator for an exception.`,
+    ],
+  };
+  return M[e.code][lang === "en" ? 1 : 0];
 }
 
 function isExclusionViolation(e: unknown) {
@@ -23,6 +44,8 @@ export interface CreateBookingInput {
   day: string; slotStart: string; name: string; phone: string; policyVersion: string;
   /** عمر المريض ورقم هويته/إقامته (يُخزَّن مشفّرًا) */
   age: number; nationalId: string;
+  /** لغة العميل — تُرسل رسائله بها */
+  lang?: "ar" | "en";
 }
 
 /** مزوّد «التحويل البنكي» اليدوي: لا بوابة، والتأكيد بقرار المنسق بعد التحقق من وصول المبلغ. */
@@ -42,7 +65,7 @@ export async function createBooking(input: CreateBookingInput) {
 
   const [bookingCfg, content] = await Promise.all([getSetting("booking"), getSetting("content")]);
   if (input.policyVersion !== content.policyVersion) {
-    throw new BookingError("invalid", "تم تحديث السياسات. يرجى مراجعتها والموافقة عليها من جديد.");
+    throw new BookingError("policy_changed", "تم تحديث السياسات. يرجى مراجعتها والموافقة عليها من جديد.");
   }
   const { slots } = await getDaySlots(input.day);
   const wanted = new Date(input.slotStart).getTime();
@@ -74,8 +97,8 @@ export async function createBooking(input: CreateBookingInput) {
         if (elig.allowOnce) usedAllowOnce = true;
         else {
           const earliest = addDays(gap.conflictDay, elig.gapDays);
-          throw new BookingError("too_soon",
-            `يمكن للمريض الحجز مرة كل ${elig.gapDays} يومًا. أقرب تاريخ متاح له: ${formatDayAr(earliest > input.day ? earliest : addDays(input.day, 1))}. للاستثناء تواصل مع المنسق.`);
+          const ed = earliest > input.day ? earliest : addDays(input.day, 1);
+          throw new BookingError("too_soon", `يمكن للمريض الحجز مرة كل ${elig.gapDays} يومًا. أقرب تاريخ متاح له: ${formatDayAr(ed)}.`, { earliestDay: ed, gapDays: elig.gapDays });
         }
       }
       if (patientId) {
@@ -101,7 +124,7 @@ export async function createBooking(input: CreateBookingInput) {
           payment_due_at: manual ? paymentDue : null,
           day: input.day, slot_start: slot.start, slot_end: slot.end, period_key: slot.periodKey,
           price_halalas: elig.priceHalalas, discount_halalas: elig.discountHalalas, patient_id: patientId,
-          status: "pending_payment", payment_status: "pending",
+          status: "pending_payment", payment_status: "pending", lang: input.lang === "en" ? "en" : "ar",
           hold_expires_at: manual ? null : holdExpires, terms_version: input.policyVersion, consent_at: new Date(),
         }).returning(["id", "reference"]).executeTakeFirstOrThrow();
         await logBookingEvent(trx, {
@@ -114,7 +137,7 @@ export async function createBooking(input: CreateBookingInput) {
       throw new Error("تعذر توليد رقم حجز فريد");
     });
   } catch (e) {
-    if (isExclusionViolation(e)) throw new BookingError("slot_unavailable", "سبقك أحد إلى هذا الموعد، يرجى اختيار موعد آخر");
+    if (isExclusionViolation(e)) throw new BookingError("taken", "سبقك أحد إلى هذا الموعد، يرجى اختيار موعد آخر");
     throw e;
   }
 

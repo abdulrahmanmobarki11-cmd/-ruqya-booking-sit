@@ -338,3 +338,27 @@ describe("ملف المريض والفاصل بين الزيارات", () => {
     expect((await getDb().selectFrom("bookings").select("cancelled_at").executeTakeFirstOrThrow()).cancelled_at).toBeInstanceOf(Date);
   });
 });
+
+describe("لغة العميل", () => {
+  it("من حجز بالإنجليزية تصله رسائل التأكيد والإلغاء بالإنجليزية", async () => {
+    const day = nextWorkday(2), day2 = nextWorkday(20);
+    await getDb().insertInto("open_days").values([{ day }, { day: day2 }]).onConflict((oc) => oc.column("day").doNothing()).execute();
+    const s1 = (await getDaySlots(day)).slots.find((x) => x.state === "available")!;
+    await createBooking({ ...base, lang: "en", day, slotStart: s1.start });
+    const b = await getDb().selectFrom("bookings").select(["id", "lang"]).executeTakeFirstOrThrow();
+    expect(b.lang).toBe("en");
+    await markBookingPaid(b.id, null, null);
+    const n = await getDb().selectFrom("notifications").select("body").where("booking_id", "=", b.id).executeTakeFirstOrThrow();
+    expect(n.body).toContain("Your booking is confirmed");
+    expect(n.body).toContain("Please arrive 15 minutes before");
+    expect(n.body).toMatch(/AH/);
+
+    const s2 = (await getDaySlots(day2)).slots.find((x) => x.state === "available")!;
+    await createBooking({ ...base, nationalId: "2000000055", day: day2, slotStart: s2.start }); // عربي افتراضيًا
+    const b2 = await getDb().selectFrom("bookings").select(["id", "lang"]).where("day", "=", day2).executeTakeFirstOrThrow();
+    expect(b2.lang).toBe("ar");
+    await markBookingUnpaid(b2.id, null);
+    const n2 = await getDb().selectFrom("notifications").select("body").where("booking_id", "=", b2.id).executeTakeFirstOrThrow();
+    expect(n2.body).toContain("لعدم السداد");
+  });
+});

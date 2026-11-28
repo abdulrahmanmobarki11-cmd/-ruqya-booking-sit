@@ -8,7 +8,10 @@ import { sendWhatsAppTemplate } from "./whatsapp";
 
 export type MessageKind = "confirmation" | "reminder" | "cancellation" | "payment_request";
 
-const TEMPLATE_KEY = { confirmation: "confirmation", reminder: "reminder", cancellation: "cancelledUnpaid", payment_request: "paymentRequest" } as const;
+const TEMPLATE_KEY = {
+  ar: { confirmation: "confirmation", reminder: "reminder", cancellation: "cancelledUnpaid", payment_request: "paymentRequest" },
+  en: { confirmation: "confirmationEn", reminder: "reminderEn", cancellation: "cancelledUnpaidEn", payment_request: "paymentRequestEn" },
+} as const;
 const ENV_TEMPLATE: Record<MessageKind, string | undefined> = {
   confirmation: process.env.WHATSAPP_TEMPLATE_CONFIRMATION,
   reminder: process.env.WHATSAPP_TEMPLATE_REMINDER,
@@ -16,13 +19,14 @@ const ENV_TEMPLATE: Record<MessageKind, string | undefined> = {
   payment_request: process.env.WHATSAPP_TEMPLATE_PAYMENT_REQUEST,
 };
 
-/** يبني نص رسالة لحجز معيّن، ورابط واتساب جاهزًا لإرسالها يدويًا للعميل. */
+/** يبني نص رسالة لحجز معيّن بلغة العميل التي حجز بها، ورابط واتساب جاهزًا لإرسالها يدويًا. */
 export async function buildBookingMessage(b: Booking, kind: MessageKind) {
   const [templates, content, contact] = await Promise.all([getSetting("templates"), getSetting("content"), getSetting("contact")]);
-  const vars = bookingVars(b, content.serviceName, contact.coordinatorWhatsapp || contact.displayPhone, {
-    attendance: content.attendanceNotes, bank: contact.bankDetails, link: `${appUrl()}/book`,
-  });
-  const body = renderTemplate(templates[TEMPLATE_KEY[kind]], vars);
+  const lang = b.lang === "en" ? "en" : "ar";
+  const vars = bookingVars(b, lang === "en" ? content.serviceNameEn : content.serviceName, contact.coordinatorWhatsapp || contact.displayPhone, {
+    attendance: lang === "en" ? content.attendanceNotesEn : content.attendanceNotes, bank: contact.bankDetails, link: `${appUrl()}/book`,
+  }, lang);
+  const body = renderTemplate(templates[TEMPLATE_KEY[lang][kind]], vars);
   return { body, vars, waUrl: b.customer_phone !== "—" ? waLink(b.customer_phone, body) : null };
 }
 
@@ -43,7 +47,7 @@ export async function notifyBooking(bookingId: string, kind: MessageKind) {
     : kind === "cancellation" ? [vars.reference, vars.date, vars.time, vars.link]
     : kind === "payment_request" ? [vars.reference, vars.date, vars.time, vars.amount, vars.deadline]
     : [vars.reference, vars.date, vars.time, vars.contact];
-  const r = await sendWhatsAppTemplate(b.customer_phone, ENV_TEMPLATE[kind], params);
+  const r = await sendWhatsAppTemplate(b.customer_phone, ENV_TEMPLATE[kind], params, b.lang === "en" ? "en" : process.env.WHATSAPP_TEMPLATE_LANG || "ar");
   await db.insertInto("notifications").values({
     booking_id: bookingId, kind, status: r.status, body, provider_message_id: r.providerMessageId, error: r.error,
   }).execute();

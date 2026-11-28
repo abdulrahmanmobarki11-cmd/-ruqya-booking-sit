@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ManualPaymentControls } from "@/components/ManualPaymentControls";
 import { ManualResultNotice } from "@/components/ManualResultNotice";
 import { PatientTags } from "@/components/PatientTags";
+import { LangBadge } from "@/components/LangBadge";
 import { patientSummaries } from "@/lib/patients/summary";
 import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
@@ -42,7 +43,7 @@ export default async function Pending({ searchParams }: { searchParams: Promise<
         return (
           <section className="card" key={b.id}>
             <div className="spread">
-              <h2 style={{ margin: 0 }}>{b.customer_name} <PatientTags s={b.patient_id ? map.get(b.patient_id) : undefined} periodLabels={labels} /></h2>
+              <h2 style={{ margin: 0 }}>{b.customer_name} <PatientTags s={b.patient_id ? map.get(b.patient_id) : undefined} periodLabels={labels} /> <LangBadge lang={b.lang} /></h2>
               <span className={`badge ${r.overdue ? "badge-danger" : "badge-warning"}`}>{r.text}</span>
             </div>
             <table className="summary" style={{ marginTop: 8 }}><tbody>

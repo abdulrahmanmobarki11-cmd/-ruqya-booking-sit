@@ -12,6 +12,7 @@ import { ManualResultNotice } from "@/components/ManualResultNotice";
 import { Notice } from "@/components/Notice";
 import { decrypt } from "@/lib/crypto";
 import { PatientTags } from "@/components/PatientTags";
+import { LangBadge } from "@/components/LangBadge";
 import { patientSummaries } from "@/lib/patients/summary";
 import { MANUAL_PROVIDER } from "@/lib/booking/service";
 import { buildBookingMessage } from "@/lib/notifications/notify";
@@ -89,6 +90,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             <tr><th>الجوال (واتساب)</th><td dir="ltr" style={{ textAlign: "end" }}>{b.customer_phone}</td></tr>
             <tr><th>ملف المريض</th><td>{b.patient_id ? <><Link href={`/coordinator/patients/${b.patient_id}`}>فتح الملف</Link> <PatientTags s={pSummary} periodLabels={Object.fromEntries(schedCfg.periods.map((p) => [p.key, p.label]))} /></> : "—"}</td></tr>
             <tr><th>العمر</th><td>{b.patient_age ?? "—"}</td></tr>
+            <tr><th>لغة العميل</th><td>{b.lang === "en" ? <><LangBadge lang="en" /> رسائله تُرسل بالإنجليزية</> : "العربية"}</td></tr>
             <tr><th>الهوية / الإقامة</th><td dir="ltr" style={{ textAlign: "end" }}>{nationalId ?? "—"}</td></tr>
             <tr><th>التاريخ</th><td>{formatDayAr(b.day)}</td></tr>
             <tr><th>الوقت</th><td>{formatTimeAr(b.slot_start)} – {formatTimeAr(b.slot_end)}</td></tr>

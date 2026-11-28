@@ -25,6 +25,18 @@ export default async function ContentPage() {
           <div className="field"><label htmlFor="privacy">سياسة الخصوصية</label><textarea id="privacy" name="privacy" defaultValue={draft.privacy} style={{ minHeight: 220 }} /></div>
           <div className="field"><label htmlFor="attendanceNotes">تعليمات الحضور (تظهر للعميل وفي رسالة التأكيد)</label><textarea id="attendanceNotes" name="attendanceNotes" defaultValue={draft.attendanceNotes} /></div>
           <div className="field"><label htmlFor="contactText">نص صفحة التواصل</label><textarea id="contactText" name="contactText" defaultValue={draft.contactText} /></div>
+          <details className="card" open>
+            <summary>النسخة الإنجليزية لصفحة العميل</summary>
+            <div dir="ltr" lang="en">
+              <div className="field"><label htmlFor="serviceNameEn">Service name</label><input id="serviceNameEn" name="serviceNameEn" defaultValue={draft.serviceNameEn} /></div>
+              <div className="field"><label htmlFor="introEn">Introduction</label><textarea id="introEn" name="introEn" defaultValue={draft.introEn} /></div>
+              <div className="field"><label htmlFor="howItWorksEn">How booking works</label><textarea id="howItWorksEn" name="howItWorksEn" defaultValue={draft.howItWorksEn} /></div>
+              <div className="field"><label htmlFor="policyEn">Booking, rescheduling and refund policy</label><textarea id="policyEn" name="policyEn" defaultValue={draft.policyEn} style={{ minHeight: 240 }} /></div>
+              <div className="field"><label htmlFor="privacyEn">Privacy policy</label><textarea id="privacyEn" name="privacyEn" defaultValue={draft.privacyEn} style={{ minHeight: 200 }} /></div>
+              <div className="field"><label htmlFor="attendanceNotesEn">Attendance instructions</label><textarea id="attendanceNotesEn" name="attendanceNotesEn" defaultValue={draft.attendanceNotesEn} /></div>
+              <div className="field"><label htmlFor="contactTextEn">Contact page text</label><textarea id="contactTextEn" name="contactTextEn" defaultValue={draft.contactTextEn} /></div>
+            </div>
+          </details>
           <SubmitButton>حفظ المسودة</SubmitButton>
         </ActionForm>
       </section>

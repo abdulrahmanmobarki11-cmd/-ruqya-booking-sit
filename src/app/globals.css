@@ -259,3 +259,9 @@ details.card > summary { cursor: pointer; font-weight: 600; }
 .q-time { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 84px; }
 .q-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .q-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+
+/* تبديل اللغة */
+.lang-switch { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px;
+  text-decoration: none; color: var(--text); font-weight: 700; font-size: .92rem; background: var(--surface); }
+.lang-switch:hover { background: var(--surface-2); color: var(--text); }
+.header-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

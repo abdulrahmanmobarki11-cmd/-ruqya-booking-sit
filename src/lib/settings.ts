@@ -39,7 +39,11 @@ export interface PrivacySettings {
   anonymizeAfterDays: number;
 }
 export interface AiSettings { enabled: boolean; monthlyBudgetUsd: number | null }
-export interface MessageTemplates { confirmation: string; reminder: string; customerWhatsapp: string; paymentRequest: string; cancelledUnpaid: string }
+export interface MessageTemplates {
+  confirmation: string; reminder: string; customerWhatsapp: string; paymentRequest: string; cancelledUnpaid: string;
+  /** النسخ الإنجليزية — تُرسل لمن حجز بالإنجليزية */
+  confirmationEn: string; reminderEn: string; paymentRequestEn: string; cancelledUnpaidEn: string;
+}
 
 export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
@@ -53,6 +57,13 @@ export const DEFAULT_TEMPLATES: MessageTemplates = {
   customerWhatsapp: "السلام عليكم، لدي حجز رقم {reference} بتاريخ {date} الساعة {time}.",
   paymentRequest:
     "السلام عليكم {name}،\nاستلمنا طلب حجزك رقم {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ: {amount}\n\nلتأكيد الموعد يُرجى التحويل البنكي وإرسال صورة الإيصال هنا قبل: {deadline}\n{bank}\n\nفي حال عدم السداد خلال المهلة يُلغى الموعد.",
+  confirmationEn:
+    "Your booking is confirmed ✅\nService: {service}\nBooking number: {reference}\nPatient: {name}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount paid: {amount}\n\n{attendance}\n\nContact: {contact}",
+  reminderEn: "Appointment reminder\nBooking number: {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nContact: {contact}",
+  paymentRequestEn:
+    "Hello {name},\nWe received your booking request {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount: {amount}\n\nTo confirm your appointment, please make a bank transfer and send a photo of the receipt here before: {deadline}\n{bank}\n\nIf payment is not made in time, the appointment will be cancelled.",
+  cancelledUnpaidEn:
+    "Hello {name},\nWe're sorry, your appointment {reference} ({date} - {time}) was cancelled because payment was not made in time.\nYou can book again from the available times: {link}",
   cancelledUnpaid:
     "السلام عليكم {name}،\nنعتذر، أُلغي موعدك رقم {reference} ({date} - {time}) لعدم السداد في الوقت المحدد.\nيمكنك الحجز مرة أخرى حسب المواعيد المتوفرة: {link}",
 };

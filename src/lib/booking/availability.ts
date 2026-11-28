@@ -160,18 +160,19 @@ export async function getVisibleAnnouncements(now = new Date()) {
     .select([
       "announcements.id", "announcements.title", "announcements.body", "announcements.hide_mode",
       "announcements.show_from", "announcements.show_until", "vacations.start_date", "vacations.end_date",
+      "announcements.title_en", "announcements.body_en",
     ])
     .where("announcements.is_visible", "=", true)
     .where((eb) => eb.or([eb("announcements.show_from", "is", null), eb("announcements.show_from", "<=", now)]))
     .where((eb) => eb.or([eb("announcements.show_until", "is", null), eb("announcements.show_until", ">", now)]))
     .execute();
 
-  const out: { id: string; title: string; body: string; vacationStart: string | null; vacationEnd: string | null; returnDay: string | null }[] = [];
+  const out: { id: string; title: string; body: string; titleEn: string | null; bodyEn: string | null; vacationStart: string | null; vacationEnd: string | null; returnDay: string | null }[] = [];
   for (const r of rows) {
     const returnDay = r.end_date ? await nextOpenDayAfter(r.end_date) : null;
     if (r.hide_mode === "vacation_end" && r.end_date && today > r.end_date) continue;
     if (r.hide_mode === "return_day" && returnDay && today >= returnDay) continue;
-    out.push({ id: r.id, title: r.title, body: r.body, vacationStart: r.start_date, vacationEnd: r.end_date, returnDay });
+    out.push({ id: r.id, title: r.title, body: r.body, titleEn: r.title_en, bodyEn: r.body_en, vacationStart: r.start_date, vacationEnd: r.end_date, returnDay });
   }
   return out;
 }

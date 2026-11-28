@@ -51,6 +51,7 @@ export interface ClosuresTable {
 export interface AnnouncementsTable {
   id: Generated<string>; title: string; body: string; vacation_id: string | null; is_visible: Generated<boolean>;
   show_from: TsNullable; show_until: TsNullable; hide_mode: "manual" | "vacation_end" | "return_day";
+  title_en: string | null; body_en: string | null;
   created_by: string | null; updated_at: Generated<Date>;
 }
 export interface BookingsTable {
@@ -84,6 +85,8 @@ export interface BookingsTable {
   /** مهلة السداد في وضع التحويل البنكي */
   payment_due_at: TsNullable;
   patient_id: string | null;
+  /** لغة العميل عند الحجز — تُرسل رسائله بها */
+  lang: Generated<"ar" | "en">;
   discount_halalas: Generated<number>;
   visit_stage: "car" | "hall" | "sheikh" | "done" | null;
   arrived_at: TsNullable;

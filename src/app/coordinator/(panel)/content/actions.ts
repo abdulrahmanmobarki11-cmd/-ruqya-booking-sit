@@ -8,7 +8,8 @@ import type { SiteContent } from "@/lib/content-defaults";
 import { getSetting, saveSetting } from "@/lib/settings";
 import type { ActionResult } from "@/components/ActionForm";
 
-const FIELDS = ["serviceName", "intro", "howItWorks", "policy", "privacy", "contactText", "attendanceNotes"] as const;
+const FIELDS = ["serviceName", "intro", "howItWorks", "policy", "privacy", "contactText", "attendanceNotes",
+  "serviceNameEn", "introEn", "howItWorksEn", "policyEn", "privacyEn", "contactTextEn", "attendanceNotesEn"] as const;
 
 export async function saveDraftAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const user = await requireUser("content.edit");
@@ -26,7 +27,7 @@ export async function publishAction(_: ActionResult, fd: FormData): Promise<Acti
   const user = await requireUser("content.publish");
   if (fd.get("reviewed") !== "1") return { error: "أكّد أنك عاينت المسودة قبل النشر" };
   const [draft, live] = await Promise.all([getSetting("content_draft"), getSetting("content")]);
-  const policyChanged = draft.policy !== live.policy || draft.privacy !== live.privacy;
+  const policyChanged = draft.policy !== live.policy || draft.privacy !== live.privacy || draft.policyEn !== live.policyEn || draft.privacyEn !== live.privacyEn;
   const published: SiteContent = { ...draft, policyVersion: policyChanged ? String(Number(live.policyVersion || "0") + 1) : live.policyVersion };
   await saveSetting("content", published, user.id, `نشر${policyChanged ? ` — إصدار السياسة ${published.policyVersion}` : ""}`);
   await saveSetting("content_draft", published, user.id, "مزامنة المسودة بعد النشر");

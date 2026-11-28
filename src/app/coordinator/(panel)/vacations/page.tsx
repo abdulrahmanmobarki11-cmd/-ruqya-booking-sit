@@ -26,6 +26,12 @@ export default async function Vacations() {
       {a && <input type="hidden" name="id" value={a.id} />}
       <div className="field"><label>العنوان</label><input name="title" defaultValue={a?.title} maxLength={120} required /></div>
       <div className="field"><label>نص الإعلان</label><textarea name="body" defaultValue={a?.body} maxLength={1000} required /></div>
+      <details><summary className="small">النسخة الإنجليزية (لمن يتصفح بالإنجليزية — اختياري)</summary>
+        <div dir="ltr" lang="en">
+          <div className="field"><label>Title</label><input name="titleEn" defaultValue={a?.title_en ?? ""} maxLength={120} /></div>
+          <div className="field"><label>Text</label><textarea name="bodyEn" defaultValue={a?.body_en ?? ""} maxLength={1000} /></div>
+        </div>
+      </details>
       <div className="filters">
         <div className="field"><label>مرتبط بإجازة</label><select name="vacationId" defaultValue={a?.vacation_id ?? ""}><option value="">— لا —</option>
           {vacations.map((v) => <option key={v.id} value={v.id}>{v.title} ({v.start_date} → {v.end_date})</option>)}</select></div>

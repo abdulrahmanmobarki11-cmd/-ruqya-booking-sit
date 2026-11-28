@@ -2,22 +2,31 @@ import type { Metadata } from "next";
 import { Announcements } from "@/components/Announcements";
 import { BookingWizard } from "@/components/BookingWizard";
 import { getCalendar } from "@/lib/booking/availability";
+import { contentFor } from "@/lib/i18n/content";
+import { t } from "@/lib/i18n/dict";
+import { fmtDay, fmtHijriDayNum, fmtSar, fmtTime, periodLabel } from "@/lib/i18n/format";
+import { getLang } from "@/lib/i18n/locale";
 import { getSetting } from "@/lib/settings";
-import { formatDayAr, formatHijriShortAr, formatSar, formatTimeAr } from "@/lib/time";
 
-export const metadata: Metadata = { title: "حجز موعد" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: t(await getLang()).bookTitle };
+}
 
 export default async function BookPage() {
-  const [{ days, nearest }, booking, content] = await Promise.all([getCalendar(), getSetting("booking"), getSetting("content")]);
+  const lang = await getLang();
+  const [{ days, nearest }, booking, raw, schedule] = await Promise.all([getCalendar(), getSetting("booking"), getSetting("content"), getSetting("schedule")]);
+  const content = contentFor(raw, lang);
+  const pLabel = (key: string, ar: string) => periodLabel(key, schedule.periods.find((p) => p.key === key)?.label ?? ar, lang);
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
-      <h1>حجز موعد</h1>
-      <Announcements />
+      <h1>{t(lang).bookTitle}</h1>
+      <Announcements lang={lang} />
       <BookingWizard
-        days={days.map((d) => ({ ...d, label: formatDayAr(d.day), hijriDay: formatHijriShortAr(d.day).split(" ")[0] }))}
-        generalNearest={nearest ? { ...nearest, dayLabel: formatDayAr(nearest.day), timeLabel: formatTimeAr(new Date(nearest.start)) } : null}
+        lang={lang}
+        days={days.map((d) => ({ ...d, label: fmtDay(d.day, lang), hijriDay: fmtHijriDayNum(d.day, lang) }))}
+        generalNearest={nearest ? { ...nearest, dayLabel: fmtDay(nearest.day, lang), timeLabel: fmtTime(new Date(nearest.start), lang), periodLabel: pLabel("", nearest.periodLabel) } : null}
         serviceName={content.serviceName}
-        priceLabel={formatSar(booking.priceHalalas)}
+        priceLabel={fmtSar(booking.priceHalalas, lang)}
         policyVersion={content.policyVersion}
         attendanceNotes={content.attendanceNotes}
         manualPayment={booking.paymentMode !== "online"}

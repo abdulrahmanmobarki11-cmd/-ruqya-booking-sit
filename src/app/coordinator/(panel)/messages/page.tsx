@@ -4,7 +4,7 @@ import { TemplatePreview } from "@/components/TemplatePreview";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { integrationStatus } from "@/lib/env";
-import { SAMPLE_VARS } from "@/lib/notifications/templates";
+import { SAMPLE_VARS, SAMPLE_VARS_EN } from "@/lib/notifications/templates";
 import { getSetting } from "@/lib/settings";
 import { formatDateTimeAr } from "@/lib/time";
 import { saveTemplatesAction } from "./actions";
@@ -37,6 +37,11 @@ export default async function Messages() {
           <TemplatePreview name="cancelledUnpaid" label="رسالة الإلغاء لعدم السداد" initial={templates.cancelledUnpaid} sample={{ ...SAMPLE_VARS }} />
           <TemplatePreview name="reminder" label="رسالة التذكير" initial={templates.reminder} sample={{ ...SAMPLE_VARS }} />
           <TemplatePreview name="customerWhatsapp" label="رسالة العميل الجاهزة للمنسق (زر واتساب)" initial={templates.customerWhatsapp} sample={{ ...SAMPLE_VARS }} />
+          <h3 style={{ marginTop: 16 }}>النسخ الإنجليزية (تُرسل لمن حجز بالإنجليزية)</h3>
+          <TemplatePreview name="confirmationEn" label="Booking confirmation (English)" initial={templates.confirmationEn} sample={{ ...SAMPLE_VARS_EN }} />
+          <TemplatePreview name="paymentRequestEn" label="Payment request (English)" initial={templates.paymentRequestEn} sample={{ ...SAMPLE_VARS_EN }} />
+          <TemplatePreview name="cancelledUnpaidEn" label="Cancellation for non-payment (English)" initial={templates.cancelledUnpaidEn} sample={{ ...SAMPLE_VARS_EN }} />
+          <TemplatePreview name="reminderEn" label="Reminder (English)" initial={templates.reminderEn} sample={{ ...SAMPLE_VARS_EN }} />
           <SubmitButton>حفظ القوالب</SubmitButton>
         </ActionForm>
       </section>

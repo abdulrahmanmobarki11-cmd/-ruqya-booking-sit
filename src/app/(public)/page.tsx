@@ -1,51 +1,58 @@
 import Link from "next/link";
 import { Announcements } from "@/components/Announcements";
 import { Prose } from "@/components/Prose";
-import { getPublicContent } from "@/lib/content";
 import { getCalendar } from "@/lib/booking/availability";
+import { getPublicContent } from "@/lib/content";
+import { contentFor } from "@/lib/i18n/content";
+import { t } from "@/lib/i18n/dict";
+import { fmtDay, fmtSar, fmtTime } from "@/lib/i18n/format";
+import { getLang } from "@/lib/i18n/locale";
 import { getSetting } from "@/lib/settings";
-import { formatDayAr, formatSar, formatTimeAr } from "@/lib/time";
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {
   const sp = await searchParams;
-  const { content, isPreview } = await getPublicContent(sp.preview);
+  const lang = await getLang();
+  const d = t(lang);
+  const { content: raw, isPreview } = await getPublicContent(sp.preview);
+  const content = contentFor(raw, lang);
   const [booking, { nearest }] = await Promise.all([getSetting("booking"), getCalendar()]);
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
-      {isPreview && <div className="alert alert-info">وضع المعاينة: تعرض هذه الصفحة المسودة غير المنشورة.</div>}
-      <Announcements />
+      {isPreview && <div className="alert alert-info">{d.previewNote}</div>}
+      <Announcements lang={lang} />
       <section className="card hero">
         <h1>{content.serviceName}</h1>
         <p>{content.intro}</p>
         <div className="row" style={{ marginBottom: 16 }}>
-          <span className="price-tag">{formatSar(booking.priceHalalas)} <span className="small">للجلسة الفردية</span></span>
-          <span className="badge">مدة الجلسة 10 دقائق</span>
+          <span className="price-tag">{fmtSar(booking.priceHalalas, lang)} <span className="small">{d.perSession}</span></span>
+          <span className="badge">{d.duration}</span>
         </div>
         {nearest ? (
           <div className="nearest">
-            <div className="small muted">أقرب موعد متاح</div>
-            <div className="nearest-day">{formatDayAr(nearest.day)}</div>
-            <div className="nearest-time">{formatTimeAr(new Date(nearest.start))}</div>
-            <Link href="/book" className="btn btn-block">احجز الآن</Link>
+            <div className="small muted">{d.nearest}</div>
+            <div className="nearest-day">{fmtDay(nearest.day, lang)}</div>
+            <div className="nearest-time">{fmtTime(new Date(nearest.start), lang)}</div>
+            <Link href="/book" className="btn btn-block">{d.bookNow}</Link>
           </div>
         ) : (
           <>
-            <div className="alert alert-info">لا توجد مواعيد متاحة حاليًا. تابعنا قريبًا.</div>
-            <Link href="/book" className="btn btn-secondary btn-block">عرض التقويم</Link>
+            <div className="alert alert-info">{d.noSlotsNow}</div>
+            <Link href="/book" className="btn btn-secondary btn-block">{d.showCalendar}</Link>
           </>
         )}
       </section>
       {content.attendanceNotes && (
         <section className="card">
-          <h2>تعليمات الحضور</h2>
+          <h2>{d.attendance}</h2>
           <p style={{ whiteSpace: "pre-line", margin: 0 }}>{content.attendanceNotes}</p>
         </section>
       )}
       <section className="card">
-        <h2>طريقة الحجز</h2>
+        <h2>{d.howTo}</h2>
         <Prose text={content.howItWorks} />
         <p className="small muted" style={{ margin: 0 }}>
-          قبل الدفع يُرجى قراءة <Link href="/policy">سياسة الحجز والتأجيل والاسترداد</Link> و<Link href="/privacy">سياسة الخصوصية</Link>.
+          {lang === "en" ? <>Before booking, please read the <Link href="/policy">booking policy</Link> and the <Link href="/privacy">privacy policy</Link>.</>
+            : <>قبل الحجز يُرجى قراءة <Link href="/policy">سياسة الحجز والتأجيل والاسترداد</Link> و<Link href="/privacy">سياسة الخصوصية</Link>.</>}
         </p>
       </section>
     </div>
