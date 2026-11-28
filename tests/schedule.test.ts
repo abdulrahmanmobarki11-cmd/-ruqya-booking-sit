@@ -43,11 +43,20 @@ describe("توليد المواعيد", () => {
     expect(s.periods.find((p) => p.key === "isha")!.generated).toBeLessThan(16);
     expect(s.warnings.join(" ")).toContain("بعد العشاء");
   });
-  it("التوزيع الافتراضي 4 + 6 + 16 = 26، ويكتمل في الشتاء", () => {
+  it("التوزيع 4 + 6 + 16، وأول حالة في المغرب 6:10 وبعد العشاء 8:10", () => {
     expect(cfg.periods.map((p) => p.capacity)).toEqual([4, 6, 16]);
-    const s = generateDaySchedule("2026-11-29", cfg);
-    expect(s.slots.length).toBe(26);
-    expect(s.warnings).toEqual([]);
+    const s = generateDaySchedule("2026-12-20", cfg);
+    const first = (k: string) => s.slots.find((x) => x.periodKey === k)!.start;
+    expect(first("maghrib")).toBe(18 * 60 + 10);
+    expect(first("isha")).toBe(20 * 60 + 10);
+    // من 8:10 حتى 10:30 لا يتسع إلا لـ 14 حالة — يظهر تنبيه ولا يُمدَّد الوقت
+    expect(s.slots.filter((x) => x.periodKey === "isha").length).toBe(14);
+    expect(s.warnings.join(" ")).toContain("بعد العشاء");
+  });
+  it("حين يتأخر المغرب لا تبدأ الفترة قبل انتهاء الصلاة", () => {
+    const s = generateDaySchedule("2027-06-20", cfg);
+    const m = s.slots.find((x) => x.periodKey === "maghrib")!.start;
+    expect(m).toBeGreaterThanOrEqual(s.prayers.maghrib + cfg.prayerBlocks.maghrib.after);
   });
   it("الاستراحة تُستبعد", () => {
     const withBreak = { ...cfg, breaks: [{ start: "20:00", end: "20:30", label: "استراحة" }] };

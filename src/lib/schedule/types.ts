@@ -10,7 +10,9 @@ export const PRAYER_LABELS: Record<PrayerName, string> = {
  */
 export type Anchor =
   | { type: "fixed"; time: string }
-  | { type: "prayer"; prayer: PrayerName; edge: "adhan" | "blockStart" | "blockEnd"; offsetMinutes: number };
+  | { type: "prayer"; prayer: PrayerName; edge: "adhan" | "blockStart" | "blockEnd"; offsetMinutes: number;
+      /** لا يكون قبل هذا الوقت (HH:MM) — مثل «أول حالة في المغرب 6:10» مع بقاء احترام وقت الصلاة */
+      notBefore?: string | null };
 
 export interface PeriodConfig {
   key: string;

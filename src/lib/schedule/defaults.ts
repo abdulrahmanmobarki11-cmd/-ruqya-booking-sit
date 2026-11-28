@@ -36,12 +36,14 @@ export const DEFAULT_SCHEDULE: ScheduleConfig = {
     },
     {
       key: "maghrib", label: "فترة المغرب", capacity: 6,
-      start: { type: "prayer", prayer: "maghrib", edge: "blockEnd", offsetMinutes: 0 },
+      // أول حالة 6:10 م، ولا تبدأ قبل انتهاء صلاة المغرب (يتأخر تلقائيًا حين يتأخر المغرب)
+      start: { type: "prayer", prayer: "maghrib", edge: "blockEnd", offsetMinutes: 0, notBefore: "18:10" },
       end: { type: "prayer", prayer: "isha", edge: "blockStart", offsetMinutes: 0 },
     },
     {
       key: "isha", label: "بعد العشاء", capacity: 16,
-      start: { type: "prayer", prayer: "isha", edge: "blockEnd", offsetMinutes: 0 },
+      // أول حالة 8:10 م، ولا تبدأ قبل انتهاء صلاة العشاء
+      start: { type: "prayer", prayer: "isha", edge: "blockEnd", offsetMinutes: 0, notBefore: "20:10" },
       end: { type: "fixed", time: "22:30" },
     },
   ],

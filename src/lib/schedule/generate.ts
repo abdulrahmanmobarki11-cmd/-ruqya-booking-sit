@@ -57,7 +57,8 @@ export function generateDaySchedule(day: string, cfg: ScheduleConfig): DaySchedu
     const adhan = times[a.prayer];
     const pb = a.prayer === "asr" || a.prayer === "maghrib" || a.prayer === "isha" ? cfg.prayerBlocks[a.prayer] : { before: 0, after: 0 };
     const base = a.edge === "adhan" ? adhan : a.edge === "blockStart" ? adhan - pb.before : adhan + pb.after;
-    return base + (a.offsetMinutes || 0);
+    const v = base + (a.offsetMinutes || 0);
+    return a.notBefore ? Math.max(v, parseHHMM(a.notBefore)) : v;
   };
 
   const slots: GeneratedSlot[] = [];
@@ -114,6 +115,7 @@ export function validateScheduleConfig(cfg: ScheduleConfig): string[] {
     if (!Number.isInteger(p.capacity) || p.capacity < 0) errs.push(`سعة غير صالحة في ${p.label}`);
     for (const a of [p.start, p.end]) {
       if (a.type === "fixed") { try { parseHHMM(a.time); } catch (e) { errs.push((e as Error).message); } }
+      if (a.type === "prayer" && a.notBefore) { try { parseHHMM(a.notBefore); } catch (e) { errs.push((e as Error).message); } }
     }
   }
   const sum = cfg.periods.reduce((s, p) => s + p.capacity, 0);

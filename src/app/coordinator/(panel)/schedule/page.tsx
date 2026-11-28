@@ -22,6 +22,7 @@ function AnchorFields({ prefix, a, title }: { prefix: string; a: Anchor; title: 
           <select name={`${prefix}_edge`} defaultValue={a.type === "prayer" ? a.edge : "blockEnd"}>
             {Object.entries(EDGE_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div className="field"><label>إزاحة (دقائق، +/-)</label><input type="number" name={`${prefix}_offset`} defaultValue={a.type === "prayer" ? a.offsetMinutes : 0} /></div>
+        <div className="field"><label>لا يكون قبل (HH:MM، اختياري)</label><input name={`${prefix}_notBefore`} defaultValue={a.type === "prayer" ? a.notBefore ?? "" : ""} dir="ltr" placeholder="18:10" /></div>
       </div>
     </fieldset>
   );

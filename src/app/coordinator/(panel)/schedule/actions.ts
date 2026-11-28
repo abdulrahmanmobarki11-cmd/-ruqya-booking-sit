@@ -17,7 +17,8 @@ const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 
 function anchor(fd: FormData, prefix: string): Anchor {
   if (str(fd, `${prefix}_type`) === "fixed") return { type: "fixed", time: str(fd, `${prefix}_time`) };
-  return { type: "prayer", prayer: str(fd, `${prefix}_prayer`) as PrayerName, edge: str(fd, `${prefix}_edge`) as "adhan", offsetMinutes: num(fd, `${prefix}_offset`) || 0 };
+  return { type: "prayer", prayer: str(fd, `${prefix}_prayer`) as PrayerName, edge: str(fd, `${prefix}_edge`) as "adhan",
+    offsetMinutes: num(fd, `${prefix}_offset`) || 0, notBefore: str(fd, `${prefix}_notBefore`) || null };
 }
 
 function parseSchedule(fd: FormData, current: ScheduleConfig): ScheduleConfig {
