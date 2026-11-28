@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth/session";
 import type { Permission } from "@/lib/auth/permissions";
 import { integrationStatus } from "@/lib/env";
 import { getSetting } from "@/lib/settings";
+import { db } from "@/lib/db";
 import { logoutAction } from "../login/actions";
 
 export const metadata: Metadata = { title: "لوحة المنسق", robots: { index: false, follow: false } };
@@ -38,9 +39,14 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const items = NAV.filter((n) => user.permissions.has(n.perm)).map(({ href, label, group }) => ({ href, label, group }));
   const pay = integrationStatus().payment;
   const online = (await getSetting("booking")).paymentMode === "online";
+  // عدد طلبات الحجز بانتظار الدفع (طلب لعدة مرضى = واحد) — يظهر على زر «الدفع»
+  const pendingCount = user.permissions.has("payments.view")
+    ? Number((await db.selectFrom("bookings").select((eb) => eb.fn.count<string>(eb.fn.coalesce("group_id", "id")).distinct().as("n"))
+        .where("status", "=", "pending_payment").executeTakeFirstOrThrow()).n)
+    : 0;
   return (
     <div className="admin-shell">
-      <AdminNav items={items} />
+      <AdminNav items={items} pendingCount={pendingCount} />
       <div className="admin-main">
         <div className="admin-top no-print">
           <div className="small muted">{user.name} — منسق{!user.totpEnabled && <> · <Link href="/coordinator/security">فعّل التحقق الثنائي</Link></>}</div>

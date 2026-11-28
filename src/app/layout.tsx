@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { getLang } from "@/lib/i18n/locale";
+import { StackTables } from "@/components/StackTables";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,13 +11,14 @@ export async function generateMetadata(): Promise<Metadata> {
     description: en ? "Book an individual Ruqyah session with Sheikh Alaa Al-Mubaraki." : "حجز موعد جلسة الرقية الشرعية الفردية مع الشيخ علاء المباركي.",
   };
 }
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1f5a46" };
+// viewportFit: cover ← احترام حواف آيفون (الشريط السفلي في لوحة المنسق)
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1f5a46", viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();
   return (
     <html lang={lang} dir={lang === "en" ? "ltr" : "rtl"}>
-      <body>{children}</body>
+      <body>{children}<StackTables /></body>
     </html>
   );
 }
