@@ -43,7 +43,7 @@ export async function markBookingUnpaid(bookingId: string, actor: Actor, source:
     await trx.updateTable("payments").set({ status: "failed", provider_status: "unpaid_deadline", updated_at: new Date() })
       .where("booking_id", "=", bookingId).where("status", "=", "pending").execute();
     await trx.updateTable("bookings").set({
-      status: "cancelled", payment_status: "failed", cancel_reason: "unpaid_deadline", payment_due_at: null, updated_at: new Date(),
+      status: "cancelled", cancelled_at: new Date(), payment_status: "failed", cancel_reason: "unpaid_deadline", payment_due_at: null, updated_at: new Date(),
     }).where("id", "=", bookingId).execute();
     await logBookingEvent(trx, {
       bookingId, type: "cancelled_unpaid", from: "pending_payment", to: "cancelled",

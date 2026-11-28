@@ -3,7 +3,7 @@ import { Announcements } from "@/components/Announcements";
 import { BookingWizard } from "@/components/BookingWizard";
 import { getCalendar } from "@/lib/booking/availability";
 import { getSetting } from "@/lib/settings";
-import { formatDayAr, formatSar, formatTimeAr } from "@/lib/time";
+import { formatDayAr, formatHijriShortAr, formatSar, formatTimeAr } from "@/lib/time";
 
 export const metadata: Metadata = { title: "حجز موعد" };
 
@@ -14,8 +14,8 @@ export default async function BookPage() {
       <h1>حجز موعد</h1>
       <Announcements />
       <BookingWizard
-        days={days.map((d) => ({ ...d, label: formatDayAr(d.day) }))}
-        nearest={nearest ? { ...nearest, dayLabel: formatDayAr(nearest.day), timeLabel: formatTimeAr(new Date(nearest.start)) } : null}
+        days={days.map((d) => ({ ...d, label: formatDayAr(d.day), hijriDay: formatHijriShortAr(d.day).split(" ")[0] }))}
+        generalNearest={nearest ? { ...nearest, dayLabel: formatDayAr(nearest.day), timeLabel: formatTimeAr(new Date(nearest.start)) } : null}
         serviceName={content.serviceName}
         priceLabel={formatSar(booking.priceHalalas)}
         policyVersion={content.policyVersion}

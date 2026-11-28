@@ -133,6 +133,8 @@ export default async function SchedulePage() {
                 <option value="manual_transfer">تحويل بنكي يتابعه المنسق</option>
                 <option value="online">بوابة دفع إلكترونية (بعد ربطها)</option>
               </select></div>
+            <div className="field"><label>أقل فاصل بين زيارات المريض (يوم)</label><input name="minGapDays" type="number" min={1} max={365} defaultValue={booking.minGapDays} /></div>
+            <div className="field"><label>الفاصل لمن له خصم (يوم)</label><input name="discountGapDays" type="number" min={1} max={365} defaultValue={booking.discountGapDays} /></div>
             <div className="field"><label>مهلة السداد بالتحويل (ساعة)</label><input name="manualPaymentHours" type="number" min={1} max={72} defaultValue={booking.manualPaymentHours} /></div>
             <div className="field"><label>مهلة الحجز المؤقت للدفع الإلكتروني (دقيقة)</label><input name="holdMinutes" type="number" defaultValue={booking.holdMinutes} /></div>
             <div className="field"><label>أيام التقويم المعروضة للعميل</label><input name="calendarDays" type="number" defaultValue={booking.calendarDays} /></div>

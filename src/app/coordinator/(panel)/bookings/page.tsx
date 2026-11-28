@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
+import { PatientTags } from "@/components/PatientTags";
+import { patientSummaries } from "@/lib/patients/summary";
+import { getSetting } from "@/lib/settings";
 import { queryBookings, type BookingFilters } from "@/lib/coordinator/bookings-query";
 import { BOOKING_STATUS_AR, PAYMENT_STATUS_AR } from "@/lib/booking/statuses";
 import { formatDayShortAr, formatTimeAr, riyadhDay } from "@/lib/time";
@@ -9,6 +12,8 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
   const user = await requireUser("bookings.view");
   const f = await searchParams;
   const { rows, from, to } = await queryBookings(f);
+  const [map, schedule] = await Promise.all([patientSummaries(rows.map((r) => r.patient_id ?? "")), getSetting("schedule")]);
+  const labels = Object.fromEntries(schedule.periods.map((p) => [p.key, p.label]));
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]).toString();
   const date = f.date || riyadhDay();
   return (
@@ -58,7 +63,7 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
                 <td>{formatDayShortAr(b.day)}</td>
                 <td>{formatTimeAr(b.slot_start)}</td>
                 <td><Link href={`/coordinator/bookings/${b.id}`} dir="ltr">{b.reference}</Link>{b.needs_review && <> <span className="badge badge-warning">مراجعة</span></>}</td>
-                <td>{b.customer_name}</td>
+                <td>{b.customer_name}<div><PatientTags s={b.patient_id ? map.get(b.patient_id) : undefined} periodLabels={labels} /></div></td>
                 <td dir="ltr">{maskPhone(b.customer_phone)}</td>
                 <td><span className={`badge ${b.status === "confirmed" || b.status === "completed" ? "badge-success" : b.status === "cancelled" ? "badge-danger" : "badge-info"}`}>{BOOKING_STATUS_AR[b.status]}</span></td>
                 <td>{PAYMENT_STATUS_AR[b.payment_status]}</td>

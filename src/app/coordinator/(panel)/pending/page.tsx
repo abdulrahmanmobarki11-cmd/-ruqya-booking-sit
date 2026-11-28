@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ManualPaymentControls } from "@/components/ManualPaymentControls";
 import { ManualResultNotice } from "@/components/ManualResultNotice";
+import { PatientTags } from "@/components/PatientTags";
+import { patientSummaries } from "@/lib/patients/summary";
+import { getSetting } from "@/lib/settings";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { MANUAL_PROVIDER } from "@/lib/booking/service";
@@ -22,6 +25,8 @@ export default async function Pending({ searchParams }: { searchParams: Promise<
     .where("bookings.status", "=", "pending_payment").where("payments.provider", "=", MANUAL_PROVIDER)
     .orderBy("bookings.payment_due_at", "asc").execute();
   const msgs = await Promise.all(rows.map((b) => buildBookingMessage(b, "payment_request")));
+  const [map, schedule] = await Promise.all([patientSummaries(rows.map((r) => r.patient_id ?? "")), getSetting("schedule")]);
+  const labels = Object.fromEntries(schedule.periods.map((p) => [p.key, p.label]));
 
   return (
     <>
@@ -37,7 +42,7 @@ export default async function Pending({ searchParams }: { searchParams: Promise<
         return (
           <section className="card" key={b.id}>
             <div className="spread">
-              <h2 style={{ margin: 0 }}>{b.customer_name}</h2>
+              <h2 style={{ margin: 0 }}>{b.customer_name} <PatientTags s={b.patient_id ? map.get(b.patient_id) : undefined} periodLabels={labels} /></h2>
               <span className={`badge ${r.overdue ? "badge-danger" : "badge-warning"}`}>{r.text}</span>
             </div>
             <table className="summary" style={{ marginTop: 8 }}><tbody>
@@ -45,7 +50,7 @@ export default async function Pending({ searchParams }: { searchParams: Promise<
               <tr><th>الجوال (واتساب)</th><td dir="ltr" style={{ textAlign: "end" }}>{b.customer_phone}</td></tr>
               <tr><th>العمر</th><td>{b.patient_age ?? "—"}</td></tr>
               <tr><th>رقم الحجز</th><td><Link href={`/coordinator/bookings/${b.id}`} dir="ltr">{b.reference}</Link></td></tr>
-              <tr><th>المبلغ</th><td>{formatSar(b.price_halalas)}</td></tr>
+              <tr><th>المبلغ</th><td>{formatSar(b.price_halalas)}{b.discount_halalas > 0 && <span className="small muted"> (بعد خصم {b.discount_halalas / 100} ريال)</span>}</td></tr>
               <tr><th>آخر موعد للسداد</th><td>{b.payment_due_at ? formatWhenAr(b.payment_due_at) : "—"}</td></tr>
             </tbody></table>
             <div style={{ marginTop: 12 }}>

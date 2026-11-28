@@ -63,7 +63,7 @@ export async function syncPayment(providerId: string, providerRef: string, sourc
       await trx.updateTable("payments").set({ status: "failed", provider_status: state.rawStatus, updated_at: new Date() }).where("id", "=", p.id).execute();
       if (b.status === "pending_payment") {
         await trx.updateTable("bookings").set({
-          status: "cancelled", payment_status: "failed", cancel_reason: "payment_failed", hold_expires_at: null, updated_at: new Date(),
+          status: "cancelled", cancelled_at: new Date(), payment_status: "failed", cancel_reason: "payment_failed", hold_expires_at: null, updated_at: new Date(),
         }).where("id", "=", b.id).execute();
         await logBookingEvent(trx, { bookingId: b.id, type: "payment_failed", from: b.status, to: "cancelled", actor, note: "فشل الدفع وأُعيد الموعد للمتاح" });
       }

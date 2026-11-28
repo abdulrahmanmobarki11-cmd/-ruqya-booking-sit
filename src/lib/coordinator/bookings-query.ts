@@ -24,11 +24,12 @@ export async function queryBookings(f: BookingFilters, limit = 500) {
   const { from, to } = resolveRange(f);
   let q = db.selectFrom("bookings").select([
     "id", "reference", "customer_name", "customer_phone", "day", "slot_start", "period_key", "status", "payment_status",
-    "price_halalas", "needs_review", "created_at", "patient_age", "national_id_enc",
+    "price_halalas", "needs_review", "created_at", "patient_age", "national_id_enc", "patient_id",
   ]);
   if (from) q = q.where("day", ">=", from);
   if (to) q = q.where("day", "<=", to);
   if (f.status) q = q.where("status", "=", f.status as BookingStatus);
+  else if (!f.q) q = q.where("status", "!=", "cancelled"); // الملغاة لها قائمة مستقلة
   if (f.payment) q = q.where("payment_status", "=", f.payment as PaymentStatus);
   if (f.review === "1") q = q.where("needs_review", "=", true);
   const term = f.q?.trim();

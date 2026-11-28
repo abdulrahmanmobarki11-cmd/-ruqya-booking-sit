@@ -14,6 +14,10 @@ export interface BookingSettings {
   manualPaymentHours: number;
   /** إلغاء آلي للحجوزات غير المسددة بعد المهلة (معطّل افتراضيًا: المنسق يقرر بنفسه) */
   autoCancelUnpaid: boolean;
+  /** أقل فاصل بين زيارات المريض الواحد (أيام) */
+  minGapDays: number;
+  /** الفاصل لمن له خصم (أيام) */
+  discountGapDays: number;
   priceHalalas: number;
   currency: "SAR";
   holdMinutes: number;
@@ -37,7 +41,7 @@ export interface PrivacySettings {
 export interface AiSettings { enabled: boolean; monthlyBudgetUsd: number | null }
 export interface MessageTemplates { confirmation: string; reminder: string; customerWhatsapp: string; paymentRequest: string; cancelledUnpaid: string }
 
-export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
+export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
 export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "" };
 export const DEFAULT_PRIVACY: PrivacySettings = { storeRequestAttachments: false, attachmentRetentionDays: 30, anonymizeAfterDays: 0 };

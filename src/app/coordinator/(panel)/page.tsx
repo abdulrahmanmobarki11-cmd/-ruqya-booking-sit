@@ -57,7 +57,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="grid-2">
         {canSeePeople && (
           <section className="card">
-            <div className="spread"><h2>جدول اليوم</h2><Link className="btn btn-secondary btn-sm" href={`/coordinator/print/day?date=${today}`}>طباعة</Link></div>
+            <div className="spread"><h2>جدول اليوم</h2><Link className="btn btn-secondary btn-sm" href="/coordinator/today">كشف الحضور</Link></div>
             {todayList.length === 0 ? <p className="muted">لا توجد حجوزات اليوم.</p> : (
               <div className="table-wrap"><table className="data"><thead><tr><th>الوقت</th><th>الاسم</th><th>الحالة</th></tr></thead><tbody>
                 {todayList.map((b) => (

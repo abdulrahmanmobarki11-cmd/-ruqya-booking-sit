@@ -87,12 +87,19 @@ function dayToUtcNoon(day: string) {
   return new Date(Date.UTC(y, m - 1, d, 12));
 }
 /** مثال: «الأحد، 6 ديسمبر 2026» */
-export function formatDayAr(day: string): string { return dayFmt.format(dayToUtcNoon(day)); }
-export function formatDayShortAr(day: string): string { return dayShortFmt.format(dayToUtcNoon(day)); }
-export function formatHijriAr(day: string): string { return hijriFmt.format(dayToUtcNoon(day)); }
+const hijriShortFmt = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { timeZone: "UTC", day: "numeric", month: "long" });
+/** هجري بتقويم أم القرى، مثال: «19 جمادى الآخرة 1448 هـ» (نزيل لاحقة «هـ» المكررة إن أضافها المتصفح). */
+export function formatHijriAr(day: string): string { return `${hijriFmt.format(dayToUtcNoon(day)).replace(/\s*هـ$/, "")} هـ`; }
+export function formatHijriShortAr(day: string): string { return hijriShortFmt.format(dayToUtcNoon(day)); }
+/** ميلادي فقط: «الأحد، 29 نوفمبر 2026» */
+export function formatGregorianAr(day: string): string { return dayFmt.format(dayToUtcNoon(day)); }
+/** اليوم + الميلادي + الهجري: «الأحد، 29 نوفمبر 2026 م — 19 جمادى الآخرة 1448 هـ» */
+export function formatDayAr(day: string): string { return `${dayFmt.format(dayToUtcNoon(day))} م — ${formatHijriAr(day)}`; }
+/** مختصر: «الأحد، 29 نوفمبر — 19 جمادى الآخرة» */
+export function formatDayShortAr(day: string): string { return `${dayShortFmt.format(dayToUtcNoon(day))} — ${formatHijriShortAr(day)}`; }
 export function formatDateTimeAr(at: Date): string { return dateTimeFmt.format(at); }
 /** مثال: «السبت، 28 نوفمبر — 5:16 مساءً» (للعملاء والمهل). */
-export function formatWhenAr(at: Date): string { return `${formatDayShortAr(riyadhDay(at))} — ${formatTimeAr(at)}`; }
+export function formatWhenAr(at: Date): string { return `${formatDayShortAr(riyadhDay(at))}، الساعة ${formatTimeAr(at)}`; }
 
 /** رقم الشهر الهجري (تقويم أم القرى) — 9 = رمضان. */
 export function hijriMonth(day: string): number {

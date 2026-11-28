@@ -235,3 +235,27 @@ details.card > summary { cursor: pointer; font-weight: 600; }
 .nearest-day { font-size: 1.25rem; font-weight: 700; margin-top: 4px; }
 .nearest-time { font-size: 1.6rem; font-weight: 800; color: var(--primary-strong); margin: 4px 0 14px; }
 .linklike { background: none; border: 0; padding: 0; color: var(--primary); text-decoration: underline; font: inherit; cursor: pointer; }
+
+/* تفضيل الشيخ */
+.alert-pref { background: var(--warning-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); display: block; }
+.nearest-pref { border-color: var(--accent); }
+.badge-pref { background: var(--warning-soft); color: var(--accent); }
+.cal-day .hij { font-size: .62rem; opacity: .75; line-height: 1.1; }
+/* شارات ملف المريض */
+.tags { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; white-space: nowrap; background: var(--surface-2); color: var(--text); }
+.tag-new { background: var(--info-soft); color: var(--info); }
+.tag-pref { background: var(--warning-soft); color: var(--accent); }
+.tag-disc { background: var(--success-soft); color: var(--success); }
+.tag-exc { background: var(--danger-soft); color: var(--danger); }
+/* كشف اليوم */
+.queue { display: grid; gap: 10px; }
+.q-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; background: var(--surface); }
+.q-item.stage-sheikh { border: 2px solid var(--primary); background: var(--primary-soft); }
+.q-item.stage-hall { border: 2px solid var(--accent); }
+.q-item.stage-done { opacity: .6; }
+.q-item.absent { opacity: .6; border-style: dashed; }
+.q-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.q-time { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 84px; }
+.q-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.q-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }

@@ -40,7 +40,10 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
       <div className="stats">
         <div className="stat"><div className="v">{s.bookings}</div><div className="k">حجوزات (مؤكدة ونحوها)</div></div>
         <div className="stat"><div className="v">{pct(s.occupancy)}</div><div className="k">نسبة الإشغال ({s.bookings}/{s.capacity} في {s.openDays} يومًا مفتوحًا)</div></div>
-        <div className="stat"><div className="v">{s.completed}</div><div className="k">مكتملة</div></div>
+        <div className="stat"><div className="v">{s.completed}</div><div className="k">مكتملة (حضروا)</div></div>
+        <div className="stat"><div className="v">{s.newPatients}</div><div className="k">عملاء جدد (أول زيارة)</div></div>
+        <div className="stat"><div className="v">{s.returningPatients}</div><div className="k">عملاء كرروا الزيارة</div></div>
+        {showMoney && <div className="stat"><div className="v">{formatSar(s.discountTotalHalalas)}</div><div className="k">إجمالي الخصومات ({s.discountedBookings} حجز)</div></div>}
         <div className="stat"><div className="v">{s.noShows}</div><div className="k">عدم حضور</div></div>
         <div className="stat"><div className="v">{s.cancelled}</div><div className="k">إلغاءات</div></div>
         <div className="stat"><div className="v">{s.rescheduleRequests}</div><div className="k">طلبات تأجيل قائمة</div></div>

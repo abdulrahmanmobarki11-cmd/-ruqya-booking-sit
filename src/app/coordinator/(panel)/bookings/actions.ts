@@ -29,7 +29,7 @@ export async function changeStatusAction(_: ActionResult, fd: FormData): Promise
   try {
     await db.updateTable("bookings").set({
       status: p.data.to as BookingStatus, updated_at: new Date(),
-      ...(p.data.to === "cancelled" ? { cancel_reason: "admin", hold_expires_at: null } : {}),
+      ...(p.data.to === "cancelled" ? { cancel_reason: "admin", hold_expires_at: null, cancelled_at: new Date() } : {}),
     }).where("id", "=", b.id).where("status", "=", b.status).execute();
   } catch (e) {
     if ((e as { code?: string }).code === "23P01") return { error: "لا يمكن إعادة تفعيل الحجز: الموعد محجوز الآن لعميل آخر." };
@@ -83,6 +83,13 @@ export async function anonymizeAction(_: ActionResult, fd: FormData): Promise<Ac
   }
   await db.updateTable("bookings").set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, anonymized_at: new Date() }).where("id", "=", id).execute();
   await db.updateTable("notifications").set({ body: "[محذوف]" }).where("booking_id", "=", id).execute();
+  // ملف المريض يُحذف إن لم يبق له حجز غير محذوف البيانات
+  const pid = (await db.selectFrom("bookings").select("patient_id").where("id", "=", id).executeTakeFirst())?.patient_id;
+  await db.updateTable("bookings").set({ patient_id: null }).where("id", "=", id).execute();
+  if (pid) {
+    const left = await db.selectFrom("bookings").select("id").where("patient_id", "=", pid).where("anonymized_at", "is", null).executeTakeFirst();
+    if (!left) await db.deleteFrom("patients").where("id", "=", pid).execute();
+  }
   await logBookingEvent(db, { bookingId: id, type: "anonymized", actor: { type: "user", id: user.id, name: user.name }, note: "حُذفت بيانات العميل الشخصية، وبقيت السجلات المالية" });
   await audit(user, "privacy.anonymize", b.reference);
   revalidatePath(`/coordinator/bookings/${id}`);

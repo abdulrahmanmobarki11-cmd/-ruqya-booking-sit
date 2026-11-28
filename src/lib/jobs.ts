@@ -63,6 +63,8 @@ export async function runTick() {
       .where("status", "in", ["completed", "cancelled", "no_show"])
       .executeTakeFirst();
     report.anonymized = Number(res.numUpdatedRows);
+    await db.updateTable("bookings").set({ patient_id: null }).where("anonymized_at", "is not", null).where("patient_id", "is not", null).execute();
+    await sql`DELETE FROM patients p WHERE NOT EXISTS (SELECT 1 FROM bookings b WHERE b.patient_id = p.id)`.execute(db);
   }
   await cleanupRateLimits();
   await db.deleteFrom("sessions").where("expires_at", "<", new Date()).execute();

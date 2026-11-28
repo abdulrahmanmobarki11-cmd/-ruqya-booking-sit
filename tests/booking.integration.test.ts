@@ -9,6 +9,8 @@ import { addDays, riyadhDay, weekday } from "@/lib/time";
 import { DEFAULT_CONTENT } from "@/lib/content-defaults";
 import { markBookingPaid, markBookingUnpaid, ManualPaymentError } from "@/lib/booking/manual-payment";
 import { decrypt } from "@/lib/crypto";
+import { addDays as add } from "@/lib/time";
+import { setVisitStage } from "@/lib/booking/visit";
 
 function nextWorkday(offset = 2) {
   let d = addDays(riyadhDay(), offset);
@@ -251,12 +253,88 @@ describe("التحويل البنكي (الوضع الافتراضي)", () => {
     expect(n.body).toContain("لعدم السداد");
   });
 
-  it("حد الحجوزات النشطة لنفس رقم الهوية", async () => {
-    const day = nextWorkday();
-    await openDay(day);
-    const slots = (await getDaySlots(day)).slots.filter((s) => s.state === "available");
-    await createBooking({ ...base, day, slotStart: slots[0].start });
-    await createBooking({ ...base, day, slotStart: slots[1].start });
-    await expect(createBooking({ ...base, day, slotStart: slots[2].start })).rejects.toBeInstanceOf(BookingError);
+
+});
+
+describe("ملف المريض والفاصل بين الزيارات", () => {
+  let actor = { id: "", name: "منسق اختبار" };
+  beforeAll(async () => {
+    const u = await getDb().insertInto("users").values({ email: `t${Date.now()}@test.local`, name: "منسق اختبار", role: "coordinator", password_hash: "x" })
+      .returning("id").executeTakeFirstOrThrow();
+    actor = { id: u.id, name: "منسق اختبار" };
+  });
+  afterAll(async () => { await getDb().deleteFrom("users").where("id", "=", actor.id).execute(); });
+  async function openDays(...ds: string[]) { for (const d of ds) await getDb().insertInto("open_days").values({ day: d }).onConflict((oc) => oc.column("day").doNothing()).execute(); }
+  const firstFree = async (d: string) => (await getDaySlots(d)).slots.find((x) => x.state === "available")!;
+  const d0 = () => nextWorkday(2);
+
+  it("يُنشأ ملف المريض عند أول حجز، ويُمنع حجز آخر قبل 13 يومًا", async () => {
+    const a = d0(), b = add(a, 7), c = add(a, 14);
+    await openDays(a, b, c);
+    await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
+    const p = await getDb().selectFrom("patients").selectAll().executeTakeFirstOrThrow();
+    expect(p.name).toBe(base.name);
+    await expect(createBooking({ ...base, day: b, slotStart: (await firstFree(b)).start })).rejects.toMatchObject({ code: "too_soon" });
+    await createBooking({ ...base, day: c, slotStart: (await firstFree(c)).start }); // 14 ≥ 13
+  });
+
+  it("الإلغاء وعدم الحضور لا يحتسبان زيارة", async () => {
+    const a = d0(), b = add(a, 3);
+    await openDays(a, b);
+    await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
+    const bk = await getDb().selectFrom("bookings").select("id").executeTakeFirstOrThrow();
+    await markBookingUnpaid(bk.id, null);
+    await createBooking({ ...base, day: b, slotStart: (await firstFree(b)).start });
+  });
+
+  it("الخصم يخفض السعر ويفرض 30 يومًا، والاستثناء الأسبوعي يتقدّم عليه", async () => {
+    const a = d0(), b = add(a, 14), c = add(a, 7);
+    await openDays(a, b, c);
+    await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
+    await getDb().updateTable("patients").set({ discount_halalas: 5000 }).execute();
+    await expect(createBooking({ ...base, day: b, slotStart: (await firstFree(b)).start })).rejects.toMatchObject({ code: "too_soon" });
+    await getDb().updateTable("patients").set({ min_gap_days: 7 }).execute();
+    await createBooking({ ...base, day: c, slotStart: (await firstFree(c)).start });
+    const last = await getDb().selectFrom("bookings").select(["price_halalas", "discount_halalas"]).where("day", "=", c).executeTakeFirstOrThrow();
+    expect(last).toEqual({ price_halalas: 10000, discount_halalas: 5000 });
+    const pay = await getDb().selectFrom("payments").innerJoin("bookings", "bookings.id", "payments.booking_id").select("payments.amount_halalas").where("bookings.day", "=", c).executeTakeFirstOrThrow();
+    expect(pay.amount_halalas).toBe(10000);
+  });
+
+  it("السماح بحجز مرة واحدة خارج القاعدة يُستهلك بعد استخدامه", async () => {
+    const a = d0(), b = add(a, 2), c = add(a, 4);
+    await openDays(a, b, c);
+    await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
+    await getDb().updateTable("patients").set({ allow_once: true }).execute();
+    await createBooking({ ...base, day: b, slotStart: (await firstFree(b)).start });
+    expect((await getDb().selectFrom("patients").select("allow_once").executeTakeFirstOrThrow()).allow_once).toBe(false);
+    await expect(createBooking({ ...base, day: c, slotStart: (await firstFree(c)).start })).rejects.toMatchObject({ code: "too_soon" });
+  });
+
+  it("كشف الحضور: السيارة ← الصالة ← الشيخ ← انتهى، وغائب، وتراجع", async () => {
+    const a = d0();
+    await openDays(a);
+    await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
+    const bk = await getDb().selectFrom("bookings").select("id").executeTakeFirstOrThrow();
+    await expect(setVisitStage(bk.id, "car", actor)).rejects.toThrow(); // غير مدفوع بعد
+    await markBookingPaid(bk.id, null, null);
+    for (const st of ["car", "hall", "sheikh"] as const) {
+      await setVisitStage(bk.id, st, actor);
+      expect((await getDb().selectFrom("bookings").select("visit_stage").executeTakeFirstOrThrow()).visit_stage).toBe(st);
+    }
+    await setVisitStage(bk.id, "done", actor);
+    expect(await getDb().selectFrom("bookings").select(["status", "visit_stage"]).executeTakeFirstOrThrow()).toEqual({ status: "completed", visit_stage: "done" });
+    await setVisitStage(bk.id, "reset", actor);
+    await setVisitStage(bk.id, "absent", actor);
+    expect((await getDb().selectFrom("bookings").select("status").executeTakeFirstOrThrow()).status).toBe("no_show");
+  });
+
+  it("الإلغاء يسجّل وقت الإلغاء", async () => {
+    const a = d0();
+    await openDays(a);
+    await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
+    const bk = await getDb().selectFrom("bookings").select("id").executeTakeFirstOrThrow();
+    await markBookingUnpaid(bk.id, null);
+    expect((await getDb().selectFrom("bookings").select("cancelled_at").executeTakeFirstOrThrow()).cancelled_at).toBeInstanceOf(Date);
   });
 });

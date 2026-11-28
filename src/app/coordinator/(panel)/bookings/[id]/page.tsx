@@ -11,6 +11,8 @@ import { ManualPaymentControls } from "@/components/ManualPaymentControls";
 import { ManualResultNotice } from "@/components/ManualResultNotice";
 import { Notice } from "@/components/Notice";
 import { decrypt } from "@/lib/crypto";
+import { PatientTags } from "@/components/PatientTags";
+import { patientSummaries } from "@/lib/patients/summary";
 import { MANUAL_PROVIDER } from "@/lib/booking/service";
 import { buildBookingMessage } from "@/lib/notifications/notify";
 import { reopenClosureAction } from "../../calendar/actions";
@@ -33,6 +35,8 @@ export default async function BookingDetail({ params, searchParams }: { params: 
     getSetting("content"), getSetting("contact"), getSetting("templates"),
   ]);
   const privacy = await getSetting("privacy");
+  const schedCfg = await getSetting("schedule");
+  const pSummary = b.patient_id ? (await patientSummaries([b.patient_id])).get(b.patient_id) : undefined;
   const sp = await searchParams;
   const manualPending = b.status === "pending_payment" && payments.some((p) => p.provider === MANUAL_PROVIDER);
   const paymentRequest = manualPending ? await buildBookingMessage(b, "payment_request") : null;
@@ -83,11 +87,12 @@ export default async function BookingDetail({ params, searchParams }: { params: 
           <table className="summary"><tbody>
             <tr><th>الاسم</th><td>{b.customer_name}</td></tr>
             <tr><th>الجوال (واتساب)</th><td dir="ltr" style={{ textAlign: "end" }}>{b.customer_phone}</td></tr>
+            <tr><th>ملف المريض</th><td>{b.patient_id ? <><Link href={`/coordinator/patients/${b.patient_id}`}>فتح الملف</Link> <PatientTags s={pSummary} periodLabels={Object.fromEntries(schedCfg.periods.map((p) => [p.key, p.label]))} /></> : "—"}</td></tr>
             <tr><th>العمر</th><td>{b.patient_age ?? "—"}</td></tr>
             <tr><th>الهوية / الإقامة</th><td dir="ltr" style={{ textAlign: "end" }}>{nationalId ?? "—"}</td></tr>
             <tr><th>التاريخ</th><td>{formatDayAr(b.day)}</td></tr>
             <tr><th>الوقت</th><td>{formatTimeAr(b.slot_start)} – {formatTimeAr(b.slot_end)}</td></tr>
-            <tr><th>المبلغ</th><td>{formatSar(b.price_halalas)}</td></tr>
+            <tr><th>المبلغ</th><td>{formatSar(b.price_halalas)}{b.discount_halalas > 0 && <span className="small muted"> (خصم {b.discount_halalas / 100} ريال)</span>}</td></tr>
             <tr><th>حالة الحجز</th><td>{BOOKING_STATUS_AR[b.status]}</td></tr>
             <tr><th>حالة الدفع</th><td>{PAYMENT_STATUS_AR[b.payment_status]}</td></tr>
             <tr><th>وافق على السياسة</th><td>الإصدار {b.terms_version} — {formatDateTimeAr(b.consent_at)}</td></tr>

@@ -56,7 +56,17 @@ export async function rangeStats(from: string, to: string) {
   const attempts = payments.length;
   const failed = payments.filter((p) => p.status === "failed").length;
 
+  const pr = (await sql<{ new_p: string; ret_p: string; disc: string; disc_n: string }>`
+    WITH firsts AS (SELECT patient_id, min(day) AS first_day FROM bookings WHERE status = 'completed' AND patient_id IS NOT NULL AND is_demo = false GROUP BY patient_id),
+    inrange AS (SELECT DISTINCT patient_id FROM bookings WHERE status = 'completed' AND day BETWEEN ${from} AND ${to} AND patient_id IS NOT NULL AND is_demo = false)
+    SELECT
+      (SELECT count(*) FROM inrange i JOIN firsts f USING (patient_id) WHERE f.first_day >= ${from})::text AS new_p,
+      (SELECT count(*) FROM inrange i JOIN firsts f USING (patient_id) WHERE f.first_day < ${from})::text AS ret_p,
+      (SELECT coalesce(sum(discount_halalas), 0) FROM bookings WHERE day BETWEEN ${from} AND ${to} AND status IN ('confirmed','completed') AND is_demo = false)::text AS disc,
+      (SELECT count(*) FROM bookings WHERE day BETWEEN ${from} AND ${to} AND status IN ('confirmed','completed') AND discount_halalas > 0 AND is_demo = false)::text AS disc_n`.execute(db)).rows[0];
+
   return {
+    newPatients: Number(pr.new_p), returningPatients: Number(pr.ret_p), discountTotalHalalas: Number(pr.disc), discountedBookings: Number(pr.disc_n),
     from, to, openDays: openDays.length, capacity,
     bookings: occupying.length,
     occupancy: capacity > 0 ? occupying.length / capacity : null,

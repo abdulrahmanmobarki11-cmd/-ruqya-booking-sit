@@ -94,7 +94,11 @@ export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): 
     paymentMode: (fd.get("paymentMode") === "online" ? "online" : "manual_transfer") as "online" | "manual_transfer",
     manualPaymentHours: num(fd, "manualPaymentHours"),
     autoCancelUnpaid: fd.get("autoCancelUnpaid") === "1",
+    minGapDays: num(fd, "minGapDays"),
+    discountGapDays: num(fd, "discountGapDays"),
   };
+  if (!Number.isInteger(next.minGapDays) || next.minGapDays < 1 || next.minGapDays > 365) return { error: "الفاصل بين الزيارات غير صالح" };
+  if (!Number.isInteger(next.discountGapDays) || next.discountGapDays < 1 || next.discountGapDays > 365) return { error: "فاصل الخصم غير صالح" };
   if (next.manualPaymentHours < 1 || next.manualPaymentHours > 72) return { error: "مهلة السداد بالتحويل بين 1 و72 ساعة" };
   if (next.paymentMode === "online" && !process.env.PAYMENT_PROVIDER) return { error: "لا يوجد مزوّد دفع إلكتروني مهيأ" };
   if (!Number.isFinite(price) || price <= 0 || price > 10000) return { error: "سعر غير صالح" };

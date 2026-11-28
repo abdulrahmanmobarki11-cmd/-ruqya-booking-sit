@@ -43,7 +43,7 @@ export async function refundAction(_: ActionResult, fd: FormData): Promise<Actio
     await db.updateTable("bookings").set({ payment_status: status }).where("id", "=", p.bid).execute();
     await logBookingEvent(db, { bookingId: p.bid, type: "manual_refund_recorded", actor: { type: "user", id: user.id, name: user.name }, note: `استرداد ${amount / 100} ريال بتحويل بنكي — ${note}` });
     if (status === "refunded" && ["refund_requested", "confirmed", "reschedule_requested"].includes(p.bstatus)) {
-      await db.updateTable("bookings").set({ status: "cancelled", cancel_reason: "refunded", updated_at: new Date() }).where("id", "=", p.bid).execute();
+      await db.updateTable("bookings").set({ status: "cancelled", cancelled_at: new Date(), cancel_reason: "refunded", updated_at: new Date() }).where("id", "=", p.bid).execute();
       await logBookingEvent(db, { bookingId: p.bid, type: "cancelled_after_refund", from: p.bstatus, to: "cancelled", actor: { type: "system" }, note: "أُلغي الحجز بعد الاسترداد الكامل وأُتيح الموعد" });
     }
     await audit(user, "refund.manual_record", p.reference, { amount });
@@ -81,7 +81,7 @@ export async function refundAction(_: ActionResult, fd: FormData): Promise<Actio
     await db.updateTable("payments").set({ status: "refund_pending" }).where("id", "=", p.id).execute();
     await db.updateTable("bookings").set({ payment_status: "refund_pending" }).where("id", "=", p.bid).execute();
   } else if (after.status === "refunded" && ["refund_requested", "confirmed", "reschedule_requested"].includes(p.bstatus)) {
-    await db.updateTable("bookings").set({ status: "cancelled", cancel_reason: "refunded", updated_at: new Date() }).where("id", "=", p.bid).execute();
+    await db.updateTable("bookings").set({ status: "cancelled", cancelled_at: new Date(), cancel_reason: "refunded", updated_at: new Date() }).where("id", "=", p.bid).execute();
     await logBookingEvent(db, { bookingId: p.bid, type: "cancelled_after_refund", from: p.bstatus, to: "cancelled", actor: { type: "system" }, note: "أُلغي الحجز بعد الاسترداد الكامل وأُعيد الموعد للمتاح" });
   }
   revalidatePath("/coordinator/payments");

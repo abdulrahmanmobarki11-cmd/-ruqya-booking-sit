@@ -19,7 +19,7 @@ export interface SlotView {
 /** يحرّر الحجوزات المؤقتة المنتهية (يُستدعى قبل حساب التوفر وقبل إنشاء حجز — لا يعتمد على مهام دورية). */
 export async function releaseExpiredHolds(): Promise<number> {
   const expired = await db.updateTable("bookings")
-    .set({ status: "cancelled", payment_status: "failed", cancel_reason: "hold_expired", updated_at: new Date() })
+    .set({ status: "cancelled", cancelled_at: new Date(), payment_status: "failed", cancel_reason: "hold_expired", updated_at: new Date() })
     .where("status", "=", "pending_payment")
     .where("hold_expires_at", "<", new Date())
     .returning(["id"])
@@ -125,6 +125,24 @@ export async function getCalendar(opts: { now?: Date } = {}) {
     consider(d, r);
   }
   return { today, days, nearest: nearest as { day: string; start: string; periodLabel: string } | null };
+}
+
+/** أقرب موعد متاح من يوم معيّن فصاعدًا، واختياريًا داخل فترة محددة (مثل فترة العشاء). */
+export async function findNearestSlot(opts: { fromDay?: string; periodKey?: string | null; now?: Date } = {}) {
+  const now = opts.now ?? new Date();
+  const [cfg, booking] = await Promise.all([getSetting("schedule"), getSetting("booking")]);
+  const today = riyadhDay(now);
+  const start = opts.fromDay && opts.fromDay > today ? opts.fromDay : addDays(today, -1);
+  const last = addDays(today, booking.calendarDays - 1);
+  const ctx = await loadDayContext(start, last);
+  for (let d = start; d <= last; d = addDays(d, 1)) {
+    if (!ctx.openDays.has(d) || inVacation(d, ctx.vacations)) continue;
+    const r = await getDaySlots(d, { cfg, now });
+    if (r.activeCount >= r.dailyLimit) continue;
+    const s = r.slots.find((x) => x.state === "available" && (!opts.periodKey || x.periodKey === opts.periodKey));
+    if (s) return { day: d, start: s.start, periodKey: s.periodKey, periodLabel: r.schedule.periods.find((p) => p.key === s.periodKey)?.label ?? "" };
+  }
+  return null;
 }
 
 /** أول يوم عمل مفتوح فعليًا بعد تاريخ معيّن (لا يُخترع من الجدول الأسبوعي). */

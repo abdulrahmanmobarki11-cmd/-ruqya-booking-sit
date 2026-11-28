@@ -12,8 +12,11 @@ export const dynamic = "force-dynamic";
 
 const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/coordinator", label: "الرئيسية", group: "عام", perm: "dashboard.view" },
+  { href: "/coordinator/today", label: "مواعيد اليوم والحضور", group: "التشغيل", perm: "bookings.view" },
   { href: "/coordinator/pending", label: "بانتظار الدفع", group: "التشغيل", perm: "payments.view" },
   { href: "/coordinator/bookings", label: "الحجوزات", group: "التشغيل", perm: "bookings.view" },
+  { href: "/coordinator/cancelled", label: "الحجوزات الملغاة", group: "التشغيل", perm: "bookings.view" },
+  { href: "/coordinator/patients", label: "المرضى", group: "التشغيل", perm: "bookings.view" },
   { href: "/coordinator/requests", label: "طلبات التأجيل والاسترداد", group: "التشغيل", perm: "requests.manage" },
   { href: "/coordinator/payments", label: "المدفوعات", group: "التشغيل", perm: "payments.view" },
   { href: "/coordinator/messages", label: "الرسائل والقوالب", group: "التشغيل", perm: "messages.manage" },

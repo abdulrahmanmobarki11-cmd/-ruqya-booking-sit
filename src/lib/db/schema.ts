@@ -83,9 +83,33 @@ export interface BookingsTable {
   national_id_hash: string | null;
   /** مهلة السداد في وضع التحويل البنكي */
   payment_due_at: TsNullable;
+  patient_id: string | null;
+  discount_halalas: Generated<number>;
+  visit_stage: "car" | "hall" | "sheikh" | "done" | null;
+  arrived_at: TsNullable;
+  hall_at: TsNullable;
+  sheikh_at: TsNullable;
+  done_at: TsNullable;
+  cancelled_at: TsNullable;
   created_at: Generated<Date>;
   confirmed_at: TsNullable;
   updated_at: Generated<Date>;
+}
+export interface PatientsTable {
+  id: Generated<string>;
+  national_id_hash: string;
+  national_id_enc: string;
+  name: string;
+  phone: string;
+  age: number | null;
+  preferred_period: string | null;
+  discount_halalas: Generated<number>;
+  min_gap_days: number | null;
+  allow_once: Generated<boolean>;
+  notes: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  updated_by: string | null;
 }
 export interface BookingEventsTable {
   id: Generated<string>; booking_id: string; type: string; from_status: string | null; to_status: string | null;
@@ -149,6 +173,7 @@ export interface DB {
   closures: ClosuresTable;
   announcements: AnnouncementsTable;
   bookings: BookingsTable;
+  patients: PatientsTable;
   booking_events: BookingEventsTable;
   payments: PaymentsTable;
   payment_events: PaymentEventsTable;
@@ -165,3 +190,4 @@ export interface DB {
 export type Booking = Selectable<BookingsTable>;
 export type User = Selectable<UsersTable>;
 export type Payment = Selectable<PaymentsTable>;
+export type Patient = Selectable<PatientsTable>;
