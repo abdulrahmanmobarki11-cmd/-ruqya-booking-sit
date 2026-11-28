@@ -1,0 +1,58 @@
+import { ActionForm, SubmitButton } from "@/components/ActionForm";
+import { requireUser } from "@/lib/auth/session";
+import { getSetting, listSettingVersions } from "@/lib/settings";
+import { formatDateTimeAr } from "@/lib/time";
+import { publishAction, restoreContentAction, saveDraftAction } from "./actions";
+
+export default async function ContentPage() {
+  const user = await requireUser("content.edit");
+  const [draft, live, versions] = await Promise.all([getSetting("content_draft"), getSetting("content"), listSettingVersions("content", 15)]);
+  const dirty = JSON.stringify({ ...draft, policyVersion: "" }) !== JSON.stringify({ ...live, policyVersion: "" });
+  return (
+    <>
+      <h1>محتوى الموقع</h1>
+      <div className="alert alert-warning">
+        <strong>ملاحظة نظامية:</strong> الصياغة النهائية لسياسة الحجز والإلغاء والاسترداد وسياسة الخصوصية تحتاج مراجعة نظامية (من مختص في الأنظمة السعودية، ومنها نظام حماية البيانات الشخصية وأنظمة التجارة الإلكترونية وحماية المستهلك) قبل الإطلاق. النصوص الحالية مسودة أولية.
+      </div>
+      {dirty && <div className="alert alert-info">توجد تغييرات في المسودة لم تُنشر بعد.</div>}
+      <section className="card">
+        <h2>تعديل المسودة</h2>
+        <ActionForm action={saveDraftAction}>
+          <div className="field"><label htmlFor="serviceName">اسم الخدمة الظاهر</label><input id="serviceName" name="serviceName" defaultValue={draft.serviceName} /></div>
+          <div className="field"><label htmlFor="intro">النص التعريفي</label><textarea id="intro" name="intro" defaultValue={draft.intro} /></div>
+          <div className="field"><label htmlFor="howItWorks">طريقة الحجز</label><textarea id="howItWorks" name="howItWorks" defaultValue={draft.howItWorks} /></div>
+          <div className="field"><label htmlFor="policy">سياسة الحجز والتأجيل والاسترداد</label><div className="hint">استخدم «## » للعناوين و«- » للقوائم.</div><textarea id="policy" name="policy" defaultValue={draft.policy} style={{ minHeight: 260 }} /></div>
+          <div className="field"><label htmlFor="privacy">سياسة الخصوصية</label><textarea id="privacy" name="privacy" defaultValue={draft.privacy} style={{ minHeight: 220 }} /></div>
+          <div className="field"><label htmlFor="contactText">نص صفحة التواصل</label><textarea id="contactText" name="contactText" defaultValue={draft.contactText} /></div>
+          <SubmitButton>حفظ المسودة</SubmitButton>
+        </ActionForm>
+      </section>
+      <section className="card">
+        <h2>المعاينة والنشر</h2>
+        <div className="row">
+          <a className="btn btn-secondary btn-sm" href="/?preview=draft" target="_blank">معاينة الرئيسية</a>
+          <a className="btn btn-secondary btn-sm" href="/policy?preview=draft" target="_blank">معاينة السياسة</a>
+          <a className="btn btn-secondary btn-sm" href="/privacy?preview=draft" target="_blank">معاينة الخصوصية</a>
+          <a className="btn btn-secondary btn-sm" href="/contact?preview=draft" target="_blank">معاينة التواصل</a>
+        </div>
+        {user.permissions.has("content.publish") ? (
+          <ActionForm action={publishAction}>
+            <label className="checkbox" style={{ marginTop: 12 }}><input type="checkbox" name="reviewed" value="1" /> عاينت المسودة وأوافق على نشرها</label>
+            <SubmitButton confirm="نشر المسودة للعامة؟">نشر</SubmitButton>
+          </ActionForm>
+        ) : <p className="small muted">النشر يتطلب صلاحية «نشر المحتوى» (المدير).</p>}
+        <p className="small muted">إصدار السياسة المنشور: {live.policyVersion}. يزيد تلقائيًا عند نشر تغيير في السياسات.</p>
+      </section>
+      <section className="card">
+        <h2>سجل النشر</h2>
+        <div className="table-wrap"><table className="data"><thead><tr><th>التاريخ</th><th>بواسطة</th><th>ملاحظة</th><th></th></tr></thead><tbody>
+          {versions.map((v) => (
+            <tr key={v.id}><td>{formatDateTimeAr(v.changed_at)}</td><td>{v.changed_by_name ?? "—"}</td><td>{v.note}</td>
+              <td><ActionForm action={restoreContentAction}><input type="hidden" name="versionId" value={v.id} /><SubmitButton className="btn btn-secondary btn-sm">استعادة إلى المسودة</SubmitButton></ActionForm></td></tr>
+          ))}
+          {versions.length === 0 && <tr><td colSpan={4} className="muted">لم يُنشر شيء بعد (المحتوى الافتراضي مستخدم).</td></tr>}
+        </tbody></table></div>
+      </section>
+    </>
+  );
+}

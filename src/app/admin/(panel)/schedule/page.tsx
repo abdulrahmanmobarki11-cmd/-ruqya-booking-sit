@@ -1,0 +1,163 @@
+import { ActionForm, SubmitButton } from "@/components/ActionForm";
+import { requireUser } from "@/lib/auth/session";
+import { getSetting, listSettingVersions } from "@/lib/settings";
+import { PRAYER_LABELS, type Anchor, type PeriodConfig } from "@/lib/schedule/types";
+import { formatDateTimeAr, formatSar, WEEKDAYS_AR } from "@/lib/time";
+import { restoreVersionAction, saveBookingSettingsAction, saveContactAction, saveScheduleAction } from "./actions";
+
+const EDGE_AR = { adhan: "وقت الأذان", blockStart: "بداية حجب الصلاة", blockEnd: "نهاية حجب الصلاة (بعد الصلاة)" };
+
+function AnchorFields({ prefix, a, title }: { prefix: string; a: Anchor; title: string }) {
+  return (
+    <fieldset className="card" style={{ padding: 12, marginBottom: 8 }}>
+      <legend className="small"><strong>{title}</strong></legend>
+      <div className="filters">
+        <div className="field"><label>النوع</label>
+          <select name={`${prefix}_type`} defaultValue={a.type}><option value="fixed">وقت ثابت</option><option value="prayer">مرتبط بصلاة</option></select></div>
+        <div className="field"><label>الوقت الثابت (HH:MM)</label><input name={`${prefix}_time`} defaultValue={a.type === "fixed" ? a.time : ""} dir="ltr" placeholder="16:50" /></div>
+        <div className="field"><label>الصلاة</label>
+          <select name={`${prefix}_prayer`} defaultValue={a.type === "prayer" ? a.prayer : "maghrib"}>
+            {(["asr", "maghrib", "isha"] as const).map((p) => <option key={p} value={p}>{PRAYER_LABELS[p]}</option>)}</select></div>
+        <div className="field"><label>نقطة الارتباط</label>
+          <select name={`${prefix}_edge`} defaultValue={a.type === "prayer" ? a.edge : "blockEnd"}>
+            {Object.entries(EDGE_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div className="field"><label>إزاحة (دقائق، +/-)</label><input type="number" name={`${prefix}_offset`} defaultValue={a.type === "prayer" ? a.offsetMinutes : 0} /></div>
+      </div>
+    </fieldset>
+  );
+}
+
+function PeriodFields({ p, i }: { p: PeriodConfig; i: number }) {
+  return (
+    <details className="card" open={i < 3}>
+      <summary>{p.label || "فترة جديدة"} {p.key && `— ${p.capacity} حالة`}</summary>
+      <div className="filters">
+        <div className="field"><label>المفتاح (إنجليزي)</label><input name={`p${i}_key`} defaultValue={p.key} dir="ltr" /></div>
+        <div className="field"><label>الاسم الظاهر</label><input name={`p${i}_label`} defaultValue={p.label} /></div>
+        <div className="field"><label>عدد الحالات</label><input type="number" min={0} name={`p${i}_capacity`} defaultValue={p.capacity} /></div>
+        {p.key && <div className="field"><label className="checkbox"><input type="checkbox" name={`p${i}_delete`} value="1" /> حذف هذه الفترة</label></div>}
+      </div>
+      <AnchorFields prefix={`p${i}_start`} a={p.start} title="بداية الفترة" />
+      <AnchorFields prefix={`p${i}_end`} a={p.end} title="نهاية الفترة (حد أقصى)" />
+    </details>
+  );
+}
+
+export default async function SchedulePage() {
+  await requireUser("schedule.manage");
+  const [cfg, booking, contact, versions] = await Promise.all([
+    getSetting("schedule"), getSetting("booking"), getSetting("contact"), listSettingVersions("schedule", 15),
+  ]);
+  const bookingVersions = await listSettingVersions("booking", 10);
+  const periods = [...cfg.periods, { key: "", label: "", capacity: 0, start: { type: "fixed", time: "" }, end: { type: "fixed", time: "" } } as PeriodConfig];
+
+  return (
+    <>
+      <h1>إعدادات الجدول والسعر</h1>
+      <div className="alert alert-info small">
+        <strong>كيف تُحسب المواعيد:</strong> لكل فترة بداية ونهاية (وقت ثابت أو مرتبط بصلاة). تُوضع المواعيد متتالية من بداية الفترة، ويُتخطى أي موعد يتقاطع مع
+        «حجب الصلاة» (من قبل الأذان بالدقائق المحددة إلى ما بعده). لا يُعرض أي موعد خارج نافذة العمل. مواقيت الصلاة تُحسب بطريقة أم القرى لكل تاريخ.
+        عبارة «فترة العصر» لا تعني تلقائيًا قبل الصلاة أو بعدها: حدّد ذلك بنفسك ببداية الفترة ونهايتها.
+      </div>
+
+      <section className="card">
+        <h2>الجدول</h2>
+        <ActionForm action={saveScheduleAction}>
+          <h3>المدينة</h3>
+          <div className="filters">
+            <div className="field"><label>المدينة</label><input name="cityName" defaultValue={cfg.city.name} /></div>
+            <div className="field"><label>خط العرض</label><input name="lat" type="number" step="0.0001" defaultValue={cfg.city.latitude} dir="ltr" /></div>
+            <div className="field"><label>خط الطول</label><input name="lng" type="number" step="0.0001" defaultValue={cfg.city.longitude} dir="ltr" /></div>
+          </div>
+          <h3>أيام وساعات العمل</h3>
+          <div className="row" style={{ marginBottom: 12 }}>
+            {WEEKDAYS_AR.map((w, i) => <label key={w} className="checkbox"><input type="checkbox" name="weekday" value={i} defaultChecked={cfg.workWeekdays.includes(i)} /> {w}</label>)}
+          </div>
+          <div className="filters">
+            <div className="field"><label>بداية العمل</label><input name="windowStart" defaultValue={cfg.windowStart} dir="ltr" /></div>
+            <div className="field"><label>نهاية العمل</label><input name="windowEnd" defaultValue={cfg.windowEnd} dir="ltr" /></div>
+            <div className="field"><label>مدة الجلسة (دقيقة)</label><input name="slotMinutes" type="number" defaultValue={cfg.slotMinutes} /></div>
+            <div className="field"><label>الحد اليومي</label><input name="dailyLimit" type="number" defaultValue={cfg.dailyLimit} /></div>
+            <div className="field"><label>أقل مدة قبل الموعد للحجز (دقيقة)</label><input name="minLead" type="number" defaultValue={cfg.minLeadMinutes} /></div>
+          </div>
+          <label className="checkbox"><input type="checkbox" name="confirmLimit" value="1" /> أؤكد تغيير الحد اليومي (مطلوب فقط عند تغييره)</label>
+
+          <h3 style={{ marginTop: 16 }}>حجب أوقات الصلاة (بالدقائق)</h3>
+          <div className="filters">
+            {(["asr", "maghrib", "isha"] as const).map((p) => (
+              <div key={p} className="field"><label>{PRAYER_LABELS[p]}: قبل / بعد الأذان</label>
+                <div className="row"><input name={`${p}_before`} type="number" min={0} defaultValue={cfg.prayerBlocks[p].before} style={{ width: 80 }} aria-label="قبل" />
+                  <input name={`${p}_after`} type="number" min={0} defaultValue={cfg.prayerBlocks[p].after} style={{ width: 80 }} aria-label="بعد" /></div></div>
+            ))}
+            <div className="field"><label>إضافة للعشاء في رمضان</label><input name="ramadanExtra" type="number" defaultValue={cfg.ramadanIshaExtraMinutes} /></div>
+          </div>
+
+          <h3>الفترات</h3>
+          <input type="hidden" name="periodCount" value={periods.length} />
+          {periods.map((p, i) => <PeriodFields key={i} p={p} i={i} />)}
+
+          <div className="field"><label htmlFor="breaks">استراحات ثابتة (سطر لكل استراحة: 20:00-20:15 وصف)</label>
+            <textarea id="breaks" name="breaks" dir="ltr" defaultValue={cfg.breaks.map((b) => `${b.start}-${b.end} ${b.label}`).join("\n")} style={{ minHeight: 70 }} /></div>
+          <div className="field"><label>ملاحظة على التعديل (اختياري)</label><input name="note" maxLength={200} /></div>
+          <div className="row">
+            <button className="btn btn-secondary" name="mode" value="preview">معاينة الأثر دون حفظ</button>
+            <button className="btn" name="mode" value="save">حفظ الإعدادات</button>
+          </div>
+          <p className="small muted">عند الحفظ: تُعاد حسابات المواعيد غير المحجوزة فقط. الحجوزات المؤكدة لا تُنقل، ويُعلَّم المتعارض منها «يحتاج مراجعة».</p>
+        </ActionForm>
+      </section>
+
+      <section className="card">
+        <h2>السعر وإعدادات الحجز</h2>
+        <ActionForm action={saveBookingSettingsAction}>
+          <div className="filters">
+            <div className="field"><label>سعر الجلسة (ريال)</label><input name="price" type="number" step="0.01" defaultValue={booking.priceHalalas / 100} /></div>
+            <div className="field"><label>مهلة الحجز المؤقت أثناء الدفع (دقيقة)</label><input name="holdMinutes" type="number" defaultValue={booking.holdMinutes} /></div>
+            <div className="field"><label>أيام التقويم المعروضة للعميل</label><input name="calendarDays" type="number" defaultValue={booking.calendarDays} /></div>
+            <div className="field"><label>التذكير قبل الموعد (ساعة)</label><input name="reminderHours" type="number" defaultValue={booking.reminderHoursBefore} /></div>
+          </div>
+          <label className="checkbox"><input type="checkbox" name="confirmPrice" value="1" /> أؤكد تغيير السعر (مطلوب فقط عند تغييره)</label>
+          <div className="field" style={{ marginTop: 10 }}><label>ملاحظة</label><input name="note" maxLength={200} /></div>
+          <SubmitButton>حفظ</SubmitButton>
+        </ActionForm>
+        <p className="small muted">السعر الحالي: {formatSar(booking.priceHalalas)}.</p>
+      </section>
+
+      <section className="card">
+        <h2>بيانات التواصل</h2>
+        <ActionForm action={saveContactAction}>
+          <div className="filters">
+            <div className="field"><label>رقم واتساب المنسق</label><input name="coordinatorWhatsapp" defaultValue={contact.coordinatorWhatsapp} dir="ltr" placeholder="05XXXXXXXX" /></div>
+            <div className="field"><label>رقم يظهر للعملاء (اختياري)</label><input name="displayPhone" defaultValue={contact.displayPhone} dir="ltr" /></div>
+            <div className="field"><label>بريد التواصل (اختياري)</label><input name="email" type="email" defaultValue={contact.email} dir="ltr" /></div>
+          </div>
+          <SubmitButton>حفظ</SubmitButton>
+        </ActionForm>
+      </section>
+
+      <section className="card">
+        <h2>سجل نسخ الإعدادات</h2>
+        <h3>الجدول</h3>
+        <VersionList versions={versions} />
+        <h3>السعر والحجز</h3>
+        <VersionList versions={bookingVersions} />
+      </section>
+    </>
+  );
+}
+
+function VersionList({ versions }: { versions: { id: string; changed_at: Date; changed_by_name: string | null; note: string | null }[] }) {
+  if (!versions.length) return <p className="muted small">لا توجد نسخ محفوظة بعد (الإعداد الافتراضي مستخدم).</p>;
+  return (
+    <div className="table-wrap"><table className="data"><thead><tr><th>التاريخ</th><th>بواسطة</th><th>ملاحظة</th><th></th></tr></thead><tbody>
+      {versions.map((v, i) => (
+        <tr key={v.id}>
+          <td>{formatDateTimeAr(v.changed_at)}</td><td>{v.changed_by_name ?? "—"}</td><td className="wrap">{v.note ?? ""}</td>
+          <td>{i === 0 ? <span className="badge badge-success">الحالية</span> : (
+            <ActionForm action={restoreVersionAction}><input type="hidden" name="versionId" value={v.id} /><SubmitButton className="btn btn-secondary btn-sm" confirm="استعادة هذه النسخة؟">استعادة</SubmitButton></ActionForm>
+          )}</td>
+        </tr>
+      ))}
+    </tbody></table></div>
+  );
+}

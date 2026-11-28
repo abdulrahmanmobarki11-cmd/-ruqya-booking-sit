@@ -1,0 +1,121 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { requireUser } from "@/lib/auth/session";
+import { getSetting, saveSetting, type SettingsKey } from "@/lib/settings";
+import { generateDaySchedule, validateScheduleConfig } from "@/lib/schedule/generate";
+import { flagConflictingBookings } from "@/lib/schedule/recheck";
+import type { Anchor, PrayerName, ScheduleConfig } from "@/lib/schedule/types";
+import { formatDayShortAr, riyadhDay } from "@/lib/time";
+import { normalizePhone } from "@/lib/validation";
+import type { ActionResult } from "@/components/ActionForm";
+
+const num = (fd: FormData, k: string) => Number(fd.get(k));
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+
+function anchor(fd: FormData, prefix: string): Anchor {
+  if (str(fd, `${prefix}_type`) === "fixed") return { type: "fixed", time: str(fd, `${prefix}_time`) };
+  return { type: "prayer", prayer: str(fd, `${prefix}_prayer`) as PrayerName, edge: str(fd, `${prefix}_edge`) as "adhan", offsetMinutes: num(fd, `${prefix}_offset`) || 0 };
+}
+
+function parseSchedule(fd: FormData, current: ScheduleConfig): ScheduleConfig {
+  const count = num(fd, "periodCount");
+  const periods = [];
+  for (let i = 0; i < count; i++) {
+    if (fd.get(`p${i}_delete`) === "1") continue;
+    const key = str(fd, `p${i}_key`);
+    if (!key) continue;
+    periods.push({ key, label: str(fd, `p${i}_label`) || key, capacity: num(fd, `p${i}_capacity`), start: anchor(fd, `p${i}_start`), end: anchor(fd, `p${i}_end`) });
+  }
+  const breaks = str(fd, "breaks").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [range, ...label] = l.split(" ");
+    const [start, end] = range.split("-");
+    return { start, end, label: label.join(" ") || "استراحة" };
+  });
+  return {
+    ...current,
+    city: { name: str(fd, "cityName"), latitude: num(fd, "lat"), longitude: num(fd, "lng") },
+    workWeekdays: fd.getAll("weekday").map(Number),
+    windowStart: str(fd, "windowStart"), windowEnd: str(fd, "windowEnd"),
+    slotMinutes: num(fd, "slotMinutes"), dailyLimit: num(fd, "dailyLimit"),
+    prayerBlocks: {
+      asr: { before: num(fd, "asr_before"), after: num(fd, "asr_after") },
+      maghrib: { before: num(fd, "maghrib_before"), after: num(fd, "maghrib_after") },
+      isha: { before: num(fd, "isha_before"), after: num(fd, "isha_after") },
+    },
+    ramadanIshaExtraMinutes: num(fd, "ramadanExtra"),
+    minLeadMinutes: num(fd, "minLead"),
+    periods, breaks,
+  };
+}
+
+export async function saveScheduleAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule.manage");
+  const current = await getSetting("schedule");
+  let cfg: ScheduleConfig;
+  try { cfg = parseSchedule(fd, current); } catch (e) { return { error: (e as Error).message }; }
+  const errors = validateScheduleConfig(cfg);
+  if (cfg.dailyLimit !== current.dailyLimit && fd.get("confirmLimit") !== "1") errors.push("لتغيير الحد اليومي يجب تأكيد ذلك صراحة بتفعيل خيار «أؤكد تغيير الحد اليومي».");
+  if (errors.length) return { error: errors.join(" ") };
+
+  // معاينة الأثر على الأيام المفتوحة القادمة
+  const open = await db.selectFrom("open_days").select("day").where("day", ">=", riyadhDay()).orderBy("day").limit(30).execute();
+  const shortDays = open.map((o) => ({ day: o.day, n: generateDaySchedule(o.day, cfg).slots.length })).filter((x) => x.n < cfg.dailyLimit);
+  const impact = shortDays.length ? `أيام مفتوحة لا تكتمل فيها ${cfg.dailyLimit} حالة: ${shortDays.slice(0, 8).map((x) => `${formatDayShortAr(x.day)} (${x.n})`).join("، ")}.` : "كل الأيام المفتوحة القادمة تستوعب العدد الكامل.";
+
+  if (fd.get("mode") === "preview") return { ok: `معاينة فقط (لم يُحفظ شيء): ${impact}` };
+
+  await saveSetting("schedule", cfg, user.id, str(fd, "note") || null || undefined);
+  const flagged = await flagConflictingBookings(cfg);
+  await audit(user, "settings.schedule", null, { flagged });
+  revalidatePath("/admin/schedule");
+  return { ok: `حُفظت الإعدادات وأُعيد حساب المواعيد غير المحجوزة. ${impact}${flagged ? ` تنبيه: ${flagged} حجز مؤكد يتعارض مع الإعداد الجديد عُلّم «يحتاج مراجعة» ولم يُغيَّر.` : ""}` };
+}
+
+export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule.manage");
+  const price = Number(str(fd, "price"));
+  const current = await getSetting("booking");
+  const next = {
+    ...current,
+    priceHalalas: Math.round(price * 100),
+    holdMinutes: num(fd, "holdMinutes"), calendarDays: num(fd, "calendarDays"), reminderHoursBefore: num(fd, "reminderHours"),
+  };
+  if (!Number.isFinite(price) || price <= 0 || price > 10000) return { error: "سعر غير صالح" };
+  if (next.holdMinutes < 5 || next.holdMinutes > 60) return { error: "مهلة الحجز المؤقت بين 5 و60 دقيقة" };
+  if (next.calendarDays < 7 || next.calendarDays > 120) return { error: "عدد أيام التقويم بين 7 و120" };
+  if (next.reminderHoursBefore < 1 || next.reminderHoursBefore > 72) return { error: "مدة التذكير بين 1 و72 ساعة" };
+  if (next.priceHalalas !== current.priceHalalas && fd.get("confirmPrice") !== "1") return { error: "لتغيير السعر يجب تأكيد ذلك صراحة." };
+  await saveSetting("booking", next, user.id, str(fd, "note") || undefined);
+  await audit(user, "settings.booking", null, { priceChanged: next.priceHalalas !== current.priceHalalas, price: next.priceHalalas });
+  revalidatePath("/admin/schedule");
+  return { ok: "حُفظت إعدادات الحجز. السعر الجديد يُطبَّق على الحجوزات الجديدة فقط." };
+}
+
+export async function saveContactAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule.manage");
+  const wa = str(fd, "coordinatorWhatsapp");
+  const normalized = wa ? normalizePhone(wa) : "";
+  if (wa && !normalized) return { error: "رقم واتساب المنسق غير صالح" };
+  await saveSetting("contact", { coordinatorWhatsapp: normalized ?? "", displayPhone: str(fd, "displayPhone").slice(0, 30), email: str(fd, "email").slice(0, 120) }, user.id);
+  await audit(user, "settings.contact");
+  revalidatePath("/admin/schedule");
+  return { ok: "حُفظت بيانات التواصل." };
+}
+
+const RESTORABLE: SettingsKey[] = ["schedule", "booking", "contact", "templates", "privacy", "ai"];
+
+export async function restoreVersionAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule.manage");
+  const id = String(fd.get("versionId"));
+  const v = await db.selectFrom("settings_versions").select(["key", "value", "changed_at"]).where("id", "=", id).executeTakeFirst();
+  if (!v || !RESTORABLE.includes(v.key as SettingsKey)) return { error: "نسخة غير قابلة للاستعادة هنا" };
+  await saveSetting(v.key as "schedule", v.value as ScheduleConfig, user.id, `استعادة نسخة ${v.changed_at.toISOString()}`);
+  let flagged = 0;
+  if (v.key === "schedule") flagged = await flagConflictingBookings(v.value as ScheduleConfig);
+  await audit(user, "settings.restore", v.key, { versionId: id, flagged });
+  revalidatePath("/admin/schedule");
+  return { ok: `استُعيدت النسخة.${flagged ? ` ${flagged} حجز يحتاج مراجعة.` : ""}` };
+}

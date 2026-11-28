@@ -1,0 +1,40 @@
+import type { ScheduleConfig } from "./types";
+
+/**
+ * الإعداد الافتراضي — 5 + 6 + 15 = 26 حالة.
+ * ملاحظة مهمة: ربط بداية «فترة العصر» بوقت ثابت 4:50 م اختيار افتراضي فقط (لأن العصر في جدة يسبق 4:50 م طوال العام تقريبًا).
+ * يمكن للمدير تغييره إلى «بعد صلاة العصر بكذا دقيقة» أو غيره من لوحة الإدارة.
+ */
+export const DEFAULT_SCHEDULE: ScheduleConfig = {
+  city: { name: "جدة", latitude: 21.4858, longitude: 39.1925 },
+  workWeekdays: [0, 1, 2, 3],
+  windowStart: "16:50",
+  windowEnd: "22:30",
+  slotMinutes: 10,
+  dailyLimit: 26,
+  prayerBlocks: {
+    asr: { before: 5, after: 25 },
+    maghrib: { before: 5, after: 20 },
+    isha: { before: 5, after: 20 },
+  },
+  ramadanIshaExtraMinutes: 30,
+  periods: [
+    {
+      key: "asr", label: "فترة العصر", capacity: 5,
+      start: { type: "fixed", time: "16:50" },
+      end: { type: "prayer", prayer: "maghrib", edge: "blockStart", offsetMinutes: 0 },
+    },
+    {
+      key: "maghrib", label: "فترة المغرب", capacity: 6,
+      start: { type: "prayer", prayer: "maghrib", edge: "blockEnd", offsetMinutes: 0 },
+      end: { type: "prayer", prayer: "isha", edge: "blockStart", offsetMinutes: 0 },
+    },
+    {
+      key: "isha", label: "بعد العشاء", capacity: 15,
+      start: { type: "prayer", prayer: "isha", edge: "blockEnd", offsetMinutes: 0 },
+      end: { type: "fixed", time: "22:30" },
+    },
+  ],
+  breaks: [],
+  minLeadMinutes: 60,
+};

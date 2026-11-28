@@ -1,0 +1,156 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ActionForm";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth/session";
+import { BOOKING_STATUS_AR, MANUAL_TRANSITIONS, PAYMENT_STATUS_AR } from "@/lib/booking/statuses";
+import { getSetting } from "@/lib/settings";
+import { bookingVars, renderTemplate, waLink } from "@/lib/notifications/templates";
+import { formatDateTimeAr, formatDayAr, formatSar, formatTimeAr } from "@/lib/time";
+import { anonymizeAction, changeStatusAction, resendConfirmationAction, resolveReviewAction } from "../actions";
+import { createRequestAction } from "../../requests/actions";
+
+const NOTIF_AR = { sent: "أُرسلت", failed: "فشلت", pending_setup: "تنتظر الإعداد" } as const;
+
+export default async function BookingDetail({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser("bookings.view");
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const b = await db.selectFrom("bookings").selectAll().where("id", "=", id).executeTakeFirst();
+  if (!b) notFound();
+  const [events, payments, notifs, requests, content, contact, templates] = await Promise.all([
+    db.selectFrom("booking_events").selectAll().where("booking_id", "=", id).orderBy("created_at", "desc").execute(),
+    db.selectFrom("payments").selectAll().where("booking_id", "=", id).orderBy("created_at", "desc").execute(),
+    db.selectFrom("notifications").selectAll().where("booking_id", "=", id).orderBy("created_at", "desc").execute(),
+    db.selectFrom("customer_requests").selectAll().where("booking_id", "=", id).orderBy("created_at", "desc").execute(),
+    getSetting("content"), getSetting("contact"), getSetting("templates"),
+  ]);
+  const privacy = await getSetting("privacy");
+  const vars = bookingVars(b, content.serviceName, contact.coordinatorWhatsapp || contact.displayPhone);
+  const confirmText = renderTemplate(templates.confirmation, vars);
+  const transitions = MANUAL_TRANSITIONS[b.status];
+  const canManage = user.permissions.has("bookings.manage");
+
+  return (
+    <>
+      <p className="no-print"><Link href="/admin/bookings">← الحجوزات</Link></p>
+      <h1>حجز <span dir="ltr">{b.reference}</span></h1>
+      {b.is_demo && <div className="alert alert-info">هذا حجز تجريبي (بيانات وهمية).</div>}
+      {b.needs_review && (
+        <div className="alert alert-warning">
+          <strong>يحتاج مراجعة:</strong> {b.review_note}
+          {canManage && (
+            <ActionForm action={resolveReviewAction} className="row" >
+              <input type="hidden" name="id" value={b.id} />
+              <input type="text" name="note" placeholder="ما الإجراء الذي اتُّخذ؟" style={{ flex: 1, minWidth: 200 }} required />
+              <SubmitButton className="btn btn-sm">إغلاق التنبيه</SubmitButton>
+            </ActionForm>
+          )}
+        </div>
+      )}
+      <div className="grid-2">
+        <section className="card">
+          <h2>البيانات</h2>
+          <table className="summary"><tbody>
+            <tr><th>الاسم</th><td>{b.customer_name}</td></tr>
+            <tr><th>الجوال</th><td dir="ltr" style={{ textAlign: "end" }}>{b.customer_phone}</td></tr>
+            <tr><th>التاريخ</th><td>{formatDayAr(b.day)}</td></tr>
+            <tr><th>الوقت</th><td>{formatTimeAr(b.slot_start)} – {formatTimeAr(b.slot_end)}</td></tr>
+            <tr><th>المبلغ</th><td>{formatSar(b.price_halalas)}</td></tr>
+            <tr><th>حالة الحجز</th><td>{BOOKING_STATUS_AR[b.status]}</td></tr>
+            <tr><th>حالة الدفع</th><td>{PAYMENT_STATUS_AR[b.payment_status]}</td></tr>
+            <tr><th>وافق على السياسة</th><td>الإصدار {b.terms_version} — {formatDateTimeAr(b.consent_at)}</td></tr>
+          </tbody></table>
+          {b.customer_phone !== "—" && (
+            <div className="row" style={{ marginTop: 12 }}>
+              <a className="btn btn-wa btn-sm" target="_blank" rel="noopener noreferrer" href={waLink(b.customer_phone, confirmText)}>إرسال يدوي للتأكيد عبر واتساب</a>
+              {user.permissions.has("messages.manage") && b.status === "confirmed" && (
+                <ActionForm action={resendConfirmationAction}><input type="hidden" name="id" value={b.id} /><SubmitButton className="btn btn-secondary btn-sm">إعادة إرسال آلي</SubmitButton></ActionForm>
+              )}
+            </div>
+          )}
+        </section>
+
+        {canManage && transitions.length > 0 && (
+          <section className="card">
+            <h2>تغيير الحالة</h2>
+            <ActionForm action={changeStatusAction}>
+              <input type="hidden" name="id" value={b.id} />
+              <div className="field"><label htmlFor="to">الحالة الجديدة</label>
+                <select id="to" name="to">{transitions.map((t) => <option key={t} value={t}>{BOOKING_STATUS_AR[t]}</option>)}</select></div>
+              <div className="field"><label htmlFor="note">ملاحظة / سبب (إلزامي عند الإلغاء)</label><input id="note" name="note" type="text" maxLength={500} /></div>
+              <SubmitButton confirm="تأكيد تغيير حالة الحجز؟">حفظ</SubmitButton>
+            </ActionForm>
+            <p className="small muted">الإلغاء يعيد الموعد للمتاح ولا يُنفذ استردادًا تلقائيًا؛ الاسترداد من صفحة المدفوعات.</p>
+          </section>
+        )}
+
+        {user.permissions.has("requests.manage") && (
+          <section className="card">
+            <h2>تسجيل طلب من العميل</h2>
+            <ActionForm action={createRequestAction}>
+              <input type="hidden" name="bookingId" value={b.id} />
+              <div className="field"><label htmlFor="type">نوع الطلب</label>
+                <select id="type" name="type"><option value="reschedule">تأجيل / إعادة جدولة</option><option value="refund">استرداد</option></select></div>
+              <div className="field"><label htmlFor="receivedAt">وقت استلام الطلب</label><input id="receivedAt" name="receivedAt" type="datetime-local" required /></div>
+              <div className="field"><label className="checkbox"><input type="checkbox" name="confirmationSeen" value="1" /> اطّلعت على صورة رسالة التأكيد</label></div>
+              {privacy.storeRequestAttachments && <div className="field"><label htmlFor="attachment">صورة رسالة التأكيد (اختياري، تُحذف بعد {privacy.attachmentRetentionDays} يومًا)</label><input id="attachment" name="attachment" type="file" accept="image/png,image/jpeg,image/webp" /></div>}
+              <div className="field"><label htmlFor="customerNote">ملخص الطلب (دون معلومات صحية)</label><input id="customerNote" name="customerNote" type="text" maxLength={300} /></div>
+              <SubmitButton>تسجيل الطلب</SubmitButton>
+            </ActionForm>
+          </section>
+        )}
+      </div>
+
+      <section className="card">
+        <h2>المدفوعات</h2>
+        {payments.length === 0 ? <p className="muted">لا توجد عمليات دفع.</p> : (
+          <div className="table-wrap"><table className="data"><thead><tr><th>المزوّد</th><th>المرجع</th><th>المبلغ</th><th>المسترد</th><th>الحالة</th><th>الوسيلة</th></tr></thead><tbody>
+            {payments.map((p) => <tr key={p.id}><td>{p.provider}</td><td dir="ltr">{p.provider_ref}</td><td>{formatSar(p.amount_halalas)}</td><td>{formatSar(p.refunded_halalas)}</td><td>{PAYMENT_STATUS_AR[p.status]}</td><td>{p.method ?? "—"}</td></tr>)}
+          </tbody></table></div>
+        )}
+        {user.permissions.has("payments.view") && <p className="small" style={{ marginTop: 8 }}><Link href={`/admin/payments?q=${b.reference}`}>إدارة الدفع والاسترداد</Link></p>}
+      </section>
+
+      {requests.length > 0 && (
+        <section className="card">
+          <h2>الطلبات</h2>
+          <ul>{requests.map((r) => <li key={r.id}><Link href="/admin/requests">{r.type === "refund" ? "استرداد" : "تأجيل"} — {r.status === "pending" ? "بانتظار القرار" : r.status === "approved" ? "مقبول" : "مرفوض"}</Link> ({formatDateTimeAr(r.received_at)})</li>)}</ul>
+        </section>
+      )}
+
+      <section className="card">
+        <h2>الرسائل</h2>
+        {notifs.length === 0 ? <p className="muted">لا توجد رسائل مسجلة.</p> : (
+          <ul>{notifs.map((n) => <li key={n.id}>{n.kind === "confirmation" ? "تأكيد" : n.kind === "reminder" ? "تذكير" : "يدوية"} — <span className={`badge ${n.status === "sent" ? "badge-success" : n.status === "failed" ? "badge-danger" : "badge-warning"}`}>{NOTIF_AR[n.status]}</span> {formatDateTimeAr(n.created_at)}{n.error && <span className="small muted"> ({n.error})</span>}</li>)}</ul>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>سجل الأحداث</h2>
+        <ul className="timeline">
+          {events.map((e) => (
+            <li key={e.id}>
+              <div className="small muted">{formatDateTimeAr(e.created_at)} · {e.actor_type === "user" ? e.actor_name : e.actor_type === "provider" ? `بوابة الدفع (${e.actor_name})` : e.actor_type === "customer" ? "العميل" : "النظام"}</div>
+              <div>{e.type}{e.from_status && e.to_status ? `: ${BOOKING_STATUS_AR[e.from_status as keyof typeof BOOKING_STATUS_AR] ?? e.from_status} ← ${BOOKING_STATUS_AR[e.to_status as keyof typeof BOOKING_STATUS_AR] ?? e.to_status}` : e.to_status ? `: ${BOOKING_STATUS_AR[e.to_status as keyof typeof BOOKING_STATUS_AR]}` : ""}</div>
+              {e.note && <div className="small">{e.note}</div>}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {user.permissions.has("privacy.manage") && !b.anonymized_at && (
+        <details className="card">
+          <summary>الخصوصية: تصدير أو حذف بيانات هذا العميل</summary>
+          <p className="small">التصدير يُنزّل ملف JSON بكل حجوزات هذا الرقم. الحذف يزيل الاسم والجوال ويُبقي السجلات المالية اللازمة نظامًا.</p>
+          <a className="btn btn-secondary btn-sm" href={`/api/admin/export/customer?booking=${b.id}`}>تصدير بيانات العميل</a>
+          <ActionForm action={anonymizeAction} className="row" >
+            <input type="hidden" name="id" value={b.id} />
+            <input type="text" name="confirm" placeholder="اكتب: حذف" style={{ maxWidth: 160 }} />
+            <SubmitButton className="btn btn-danger btn-sm" confirm="حذف البيانات الشخصية لهذا الحجز نهائيًا؟">حذف البيانات الشخصية</SubmitButton>
+          </ActionForm>
+        </details>
+      )}
+    </>
+  );
+}

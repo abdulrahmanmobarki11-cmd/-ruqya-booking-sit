@@ -1,0 +1,21 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { audit } from "@/lib/audit";
+import { requireUser } from "@/lib/auth/session";
+import { saveSetting } from "@/lib/settings";
+import type { ActionResult } from "@/components/ActionForm";
+
+export async function saveTemplatesAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("messages.manage");
+  const t = {
+    confirmation: String(fd.get("confirmation") ?? "").slice(0, 1000),
+    reminder: String(fd.get("reminder") ?? "").slice(0, 1000),
+    customerWhatsapp: String(fd.get("customerWhatsapp") ?? "").slice(0, 500),
+  };
+  if (!t.confirmation.includes("{reference}")) return { error: "قالب التأكيد يجب أن يحتوي {reference}" };
+  await saveSetting("templates", t, user.id);
+  await audit(user, "settings.templates");
+  revalidatePath("/admin/messages");
+  return { ok: "حُفظت القوالب." };
+}

@@ -1,0 +1,41 @@
+import "server-only";
+import crypto from "node:crypto";
+
+export function sha256(s: string) { return crypto.createHash("sha256").update(s).digest("hex"); }
+export function randomToken(bytes = 32) { return crypto.randomBytes(bytes).toString("base64url"); }
+
+const REF_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"; // بلا 0/O/1/I/L/U لتجنّب الالتباس
+/** رقم حجز عشوائي لا يكشف أي بيانات (لا تسلسل ولا تاريخ ولا اسم). */
+export function bookingReference(): string {
+  const bytes = crypto.randomBytes(8);
+  let out = "";
+  for (const b of bytes) out += REF_ALPHABET[b % REF_ALPHABET.length];
+  return `RQ-${out.slice(0, 4)}-${out.slice(4)}`;
+}
+
+export function safeEqual(a: string, b: string) {
+  const ab = Buffer.from(a), bb = Buffer.from(b);
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+function encKey(): Buffer {
+  const raw = process.env.APP_ENCRYPTION_KEY;
+  if (!raw) throw new Error("APP_ENCRYPTION_KEY غير مضبوط");
+  const key = Buffer.from(raw, "base64");
+  if (key.length !== 32) throw new Error("APP_ENCRYPTION_KEY يجب أن يكون 32 بايت بصيغة base64");
+  return key;
+}
+/** تشفير AES-256-GCM لقيم حساسة صغيرة (مثل أسرار TOTP). */
+export function encrypt(plain: string): string {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", encKey(), iv);
+  const data = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  return `v1.${iv.toString("base64url")}.${c.getAuthTag().toString("base64url")}.${data.toString("base64url")}`;
+}
+export function decrypt(token: string): string {
+  const [v, iv, tag, data] = token.split(".");
+  if (v !== "v1") throw new Error("صيغة تشفير غير معروفة");
+  const d = crypto.createDecipheriv("aes-256-gcm", encKey(), Buffer.from(iv, "base64url"));
+  d.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
+}
