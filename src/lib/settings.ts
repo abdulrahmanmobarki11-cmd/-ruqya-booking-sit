@@ -27,7 +27,8 @@ export interface AiSettings { enabled: boolean; monthlyBudgetUsd: number | null 
 export interface MessageTemplates { confirmation: string; reminder: string; customerWhatsapp: string }
 
 export const DEFAULT_BOOKING: BookingSettings = { priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
-export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "", displayPhone: "", email: "" };
+// رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة الإدارة).
+export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "" };
 export const DEFAULT_PRIVACY: PrivacySettings = { storeRequestAttachments: false, attachmentRetentionDays: 30, anonymizeAfterDays: 0 };
 export const DEFAULT_AI: AiSettings = { enabled: false, monthlyBudgetUsd: null };
 export const DEFAULT_TEMPLATES: MessageTemplates = {
