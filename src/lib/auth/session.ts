@@ -31,7 +31,7 @@ export async function destroySession() {
 }
 
 export interface CurrentUser {
-  id: string; name: string; email: string; role: "admin" | "coordinator" | "viewer";
+  id: string; name: string; email: string; role: "coordinator";
   totpEnabled: boolean; mfaVerified: boolean; permissions: Set<Permission>; sessionId: string;
 }
 
@@ -40,21 +40,21 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   if (!token) return null;
   const row = await db.selectFrom("sessions").innerJoin("users", "users.id", "sessions.user_id")
     .select(["sessions.id as sid", "sessions.expires_at", "sessions.mfa_verified", "users.id", "users.name", "users.email", "users.role",
-      "users.extra_permissions", "users.totp_enabled", "users.is_active"])
+      "users.totp_enabled", "users.is_active"])
     .where("sessions.id", "=", sha256(token)).executeTakeFirst();
   if (!row || row.expires_at < new Date() || !row.is_active) return null;
   return {
     id: row.id, name: row.name, email: row.email, role: row.role, totpEnabled: row.totp_enabled, mfaVerified: row.mfa_verified,
-    permissions: permissionsFor(row.role, row.extra_permissions), sessionId: row.sid,
+    permissions: permissionsFor(row.role), sessionId: row.sid,
   };
 });
 
-/** للاستخدام في صفحات وإجراءات لوحة الإدارة: يتحقق من الجلسة والمصادقة الثنائية والصلاحية. */
+/** للاستخدام في صفحات وإجراءات لوحة المنسق: يتحقق من الجلسة والمصادقة الثنائية والصلاحية. */
 export async function requireUser(perm?: Permission): Promise<CurrentUser> {
   const u = await getSessionUser();
-  if (!u) redirect("/admin/login");
-  if (u.totpEnabled && !u.mfaVerified) redirect("/admin/login/mfa");
-  if (perm && !u.permissions.has(perm)) redirect("/admin?denied=1");
+  if (!u) redirect("/coordinator/login");
+  if (u.totpEnabled && !u.mfaVerified) redirect("/coordinator/login/mfa");
+  if (perm && !u.permissions.has(perm)) redirect("/coordinator?denied=1");
   return u;
 }
 

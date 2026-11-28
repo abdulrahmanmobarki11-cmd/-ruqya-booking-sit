@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api";
-import { rangeStats } from "@/lib/admin/stats";
+import { rangeStats } from "@/lib/coordinator/stats";
 import { csvCell } from "@/lib/validation";
 import { isValidDay } from "@/lib/time";
 

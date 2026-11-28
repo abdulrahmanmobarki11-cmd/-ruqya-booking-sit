@@ -23,7 +23,7 @@ export const SLOT_OCCUPYING: BookingStatus[] = [
   "pending_payment", "confirmed", "reschedule_requested", "refund_requested", "no_show", "completed",
 ];
 
-/** الانتقالات اليدوية المسموح بها من لوحة الإدارة. */
+/** الانتقالات اليدوية المسموح بها من لوحة المنسق. */
 export const MANUAL_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   pending_payment: ["cancelled"],
   confirmed: ["reschedule_requested", "refund_requested", "cancelled", "no_show", "completed"],

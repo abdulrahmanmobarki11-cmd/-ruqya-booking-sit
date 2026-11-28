@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api";
 import { audit } from "@/lib/audit";
-import { queryBookings } from "@/lib/admin/bookings-query";
+import { queryBookings } from "@/lib/coordinator/bookings-query";
 import { BOOKING_STATUS_AR, PAYMENT_STATUS_AR } from "@/lib/booking/statuses";
 import { csvCell, maskPhone } from "@/lib/validation";
 import { formatTimeAr } from "@/lib/time";

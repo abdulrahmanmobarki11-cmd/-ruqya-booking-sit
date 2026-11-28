@@ -6,7 +6,7 @@ import { riyadhToDate } from "@/lib/time";
 
 /**
  * بعد تغيير الإعدادات: المواعيد غير المحجوزة تُحسب من جديد تلقائيًا (لأنها لا تُخزَّن).
- * أما الحجوزات المؤكدة فلا تُنقل أبدًا؛ نعلّم ما يتعارض منها مع الإعداد الجديد «يحتاج مراجعة» ليقرر المدير.
+ * أما الحجوزات المؤكدة فلا تُنقل أبدًا؛ نعلّم ما يتعارض منها مع الإعداد الجديد «يحتاج مراجعة» ليقرر المنسق.
  */
 export async function flagConflictingBookings(cfg: ScheduleConfig): Promise<number> {
   const rows = await db.selectFrom("bookings").select(["id", "day", "slot_start", "slot_end"])

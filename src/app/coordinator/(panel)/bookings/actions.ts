@@ -1,0 +1,82 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { requireUser } from "@/lib/auth/session";
+import { logBookingEvent } from "@/lib/booking/events";
+import { MANUAL_TRANSITIONS, BOOKING_STATUS_AR } from "@/lib/booking/statuses";
+import type { BookingStatus } from "@/lib/db/schema";
+import { notifyBooking } from "@/lib/notifications/notify";
+import type { ActionResult } from "@/components/ActionForm";
+
+const statusSchema = z.object({
+  id: z.string().uuid(),
+  to: z.enum(["pending_payment", "confirmed", "reschedule_requested", "refund_requested", "cancelled", "no_show", "completed"]),
+  note: z.string().trim().max(500),
+});
+
+export async function changeStatusAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("bookings.manage");
+  const p = statusSchema.safeParse({ id: fd.get("id"), to: fd.get("to"), note: fd.get("note") ?? "" });
+  if (!p.success) return { error: "بيانات غير صالحة" };
+  const b = await db.selectFrom("bookings").select(["id", "status", "reference"]).where("id", "=", p.data.id).executeTakeFirst();
+  if (!b) return { error: "الحجز غير موجود" };
+  if (!MANUAL_TRANSITIONS[b.status].includes(p.data.to)) return { error: `لا يمكن الانتقال من «${BOOKING_STATUS_AR[b.status]}» إلى «${BOOKING_STATUS_AR[p.data.to]}»` };
+  if (p.data.to === "cancelled" && !p.data.note) return { error: "يجب كتابة سبب الإلغاء" };
+  try {
+    await db.updateTable("bookings").set({
+      status: p.data.to as BookingStatus, updated_at: new Date(),
+      ...(p.data.to === "cancelled" ? { cancel_reason: "admin", hold_expires_at: null } : {}),
+    }).where("id", "=", b.id).where("status", "=", b.status).execute();
+  } catch (e) {
+    if ((e as { code?: string }).code === "23P01") return { error: "لا يمكن إعادة تفعيل الحجز: الموعد محجوز الآن لعميل آخر." };
+    throw e;
+  }
+  await logBookingEvent(db, { bookingId: b.id, type: "status_changed", from: b.status, to: p.data.to, actor: { type: "user", id: user.id, name: user.name }, note: p.data.note || null });
+  await audit(user, "booking.status", b.reference, { from: b.status, to: p.data.to });
+  revalidatePath(`/coordinator/bookings/${b.id}`);
+  return { ok: `تم تغيير الحالة إلى «${BOOKING_STATUS_AR[p.data.to]}». ${p.data.to === "cancelled" ? "لاحظ: الإلغاء لا يُنفذ استردادًا تلقائيًا." : ""}` };
+}
+
+export async function resolveReviewAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("bookings.manage");
+  const id = String(fd.get("id")); const note = String(fd.get("note") ?? "").trim().slice(0, 500);
+  if (!note) return { error: "اكتب ملاحظة بما تم" };
+  await db.updateTable("bookings").set({ needs_review: false, review_note: null }).where("id", "=", id).execute();
+  await logBookingEvent(db, { bookingId: id, type: "review_resolved", actor: { type: "user", id: user.id, name: user.name }, note });
+  revalidatePath(`/coordinator/bookings/${id}`);
+  return { ok: "تم إغلاق التنبيه" };
+}
+
+export async function resendConfirmationAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("messages.manage");
+  const id = String(fd.get("id"));
+  const b = await db.selectFrom("bookings").select(["status", "reference"]).where("id", "=", id).executeTakeFirst();
+  if (!b || b.status !== "confirmed") return { error: "يمكن إرسال التأكيد للحجوزات المؤكدة فقط" };
+  await db.deleteFrom("notifications").where("booking_id", "=", id).where("kind", "=", "confirmation").where("status", "!=", "sent").execute();
+  const r = await notifyBooking(id, "confirmation");
+  await audit(user, "notification.resend", b.reference);
+  revalidatePath(`/coordinator/bookings/${id}`);
+  if (!r) return { ok: "رسالة التأكيد أُرسلت سابقًا بنجاح." };
+  return r.status === "sent" ? { ok: "أُرسلت رسالة التأكيد." } : r.status === "pending_setup"
+    ? { ok: "خدمة واتساب غير مفعّلة: استخدم زر «إرسال يدوي عبر واتساب»." } : { error: `فشل الإرسال: ${r.error}` };
+}
+
+export async function anonymizeAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("privacy.manage");
+  const id = String(fd.get("id"));
+  if (fd.get("confirm") !== "حذف") return { error: "اكتب كلمة «حذف» للتأكيد" };
+  const b = await db.selectFrom("bookings").select(["reference", "status", "slot_end"]).where("id", "=", id).executeTakeFirst();
+  if (!b) return { error: "غير موجود" };
+  if (["pending_payment", "confirmed", "reschedule_requested", "refund_requested"].includes(b.status) && b.slot_end > new Date()) {
+    return { error: "لا يمكن حذف بيانات حجز نشط قادم. ألغِه أولًا." };
+  }
+  await db.updateTable("bookings").set({ customer_name: "—", customer_phone: "—", anonymized_at: new Date() }).where("id", "=", id).execute();
+  await db.updateTable("notifications").set({ body: "[محذوف]" }).where("booking_id", "=", id).execute();
+  await logBookingEvent(db, { bookingId: id, type: "anonymized", actor: { type: "user", id: user.id, name: user.name }, note: "حُذفت بيانات العميل الشخصية، وبقيت السجلات المالية" });
+  await audit(user, "privacy.anonymize", b.reference);
+  revalidatePath(`/coordinator/bookings/${id}`);
+  return { ok: "تم حذف البيانات الشخصية لهذا الحجز." };
+}

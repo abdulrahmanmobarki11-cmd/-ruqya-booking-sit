@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * حماية أولية للوحة الإدارة (قبل الوصول للخادم):
+ * حماية أولية للوحة المنسق (قبل الوصول للخادم):
  * - قائمة IP مسموحة اختيارية (ADMIN_IP_ALLOWLIST).
  * - إعادة التوجيه لصفحة الدخول عند غياب ملف تعريف الجلسة.
  * التحقق الفعلي من الجلسة والصلاحيات يتم في الخادم داخل كل صفحة وإجراء.
@@ -15,10 +15,10 @@ export function proxy(req: NextRequest) {
     const ip = hops > 0 && xff.length ? xff[Math.max(0, xff.length - hops)] : req.headers.get("x-real-ip") ?? "";
     if (!allow.includes(ip)) return new NextResponse("Not found", { status: 404 });
   }
-  const isLogin = pathname.startsWith("/admin/login");
+  const isLogin = pathname.startsWith("/coordinator/login");
   const hasCookie = req.cookies.has("__Host-ruqya_admin") || req.cookies.has("ruqya_admin");
-  if (!isLogin && !hasCookie) return NextResponse.redirect(new URL("/admin/login", req.url));
+  if (!isLogin && !hasCookie) return NextResponse.redirect(new URL("/coordinator/login", req.url));
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/admin/:path*", "/api/admin/:path*"] };
+export const config = { matcher: ["/coordinator/:path*", "/api/admin/:path*"] };

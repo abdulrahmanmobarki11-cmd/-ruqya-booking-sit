@@ -12,6 +12,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const u = await apiUser("requests.manage");
   if (u instanceof NextResponse) return u;
   const { id } = await ctx.params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const r = await db.selectFrom("customer_requests").select(["attachment_path", "attachment_mime"]).where("id", "=", id).executeTakeFirst();
   if (!r?.attachment_path || !r.attachment_mime) return NextResponse.json({ error: "not found" }, { status: 404 });
   const resolved = path.resolve(r.attachment_path);

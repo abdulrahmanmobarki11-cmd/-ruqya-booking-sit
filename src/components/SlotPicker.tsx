@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-/** اختيار يوم مفتوح ثم موعد متاح فيه (يُستخدم لإعادة الجدولة في لوحة الإدارة). */
+/** اختيار يوم مفتوح ثم موعد متاح فيه (يُستخدم لإعادة الجدولة في لوحة المنسق). */
 export function SlotPicker({ days, idPrefix }: { days: { day: string; label: string }[]; idPrefix: string }) {
   const [day, setDay] = useState("");
   const [slots, setSlots] = useState<{ start: string; label: string }[] | null>(null);

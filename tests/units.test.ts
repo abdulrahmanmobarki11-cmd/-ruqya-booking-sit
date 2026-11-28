@@ -51,15 +51,8 @@ describe("التحقق من المدخلات", () => {
 });
 
 describe("الصلاحيات", () => {
-  it("المنسق لا يملك الاسترداد ولا الأمان افتراضيًا", () => {
+  it("دور واحد: المنسق بكل الصلاحيات", () => {
     const c = permissionsFor("coordinator");
-    expect(c.has("refunds.execute")).toBe(false);
-    expect(c.has("security.manage")).toBe(false);
-    expect(c.has("bookings.manage")).toBe(true);
-    expect(permissionsFor("coordinator", ["refunds.execute"]).has("refunds.execute")).toBe(true);
-    expect(permissionsFor("coordinator", ["not.real"]).has("not.real" as never)).toBe(false);
-  });
-  it("المشاهد لا يرى الحجوزات الفردية", () => {
-    expect(permissionsFor("viewer").has("bookings.view")).toBe(false);
+    for (const p of ["refunds.execute", "security.manage", "bookings.manage", "users.manage", "schedule.manage", "content.publish"] as const) expect(c.has(p)).toBe(true);
   });
 });

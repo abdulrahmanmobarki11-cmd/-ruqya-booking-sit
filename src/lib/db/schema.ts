@@ -6,7 +6,8 @@ type TsNullable = ColumnType<Date | null, Date | string | null | undefined, Date
 type DateStr = ColumnType<string, string, string>;
 type Json<T = unknown> = ColumnType<T, string, string>;
 
-export type Role = "admin" | "coordinator" | "viewer";
+/** دور واحد فقط: المنسق (بصلاحيات كاملة). */
+export type Role = "coordinator";
 export type BookingStatus =
   | "pending_payment" | "confirmed" | "reschedule_requested" | "refund_requested" | "cancelled" | "no_show" | "completed";
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded" | "partially_refunded" | "refund_pending";
@@ -16,7 +17,7 @@ export interface UsersTable {
   email: string;
   name: string;
   password_hash: string;
-  role: Role;
+  role: ColumnType<Role, Role | undefined, Role>;
   extra_permissions: ColumnType<string[], string[] | undefined, string[]>;
   totp_secret_enc: string | null;
   totp_enabled: Generated<boolean>;

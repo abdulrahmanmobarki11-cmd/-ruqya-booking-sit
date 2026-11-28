@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/auth/session";
-import { monthlyAiSpendUsd } from "@/lib/admin/stats";
+import { monthlyAiSpendUsd } from "@/lib/coordinator/stats";
 import { integrationStatus } from "@/lib/env";
 import { getSetting } from "@/lib/settings";
 import { riyadhDay } from "@/lib/time";
@@ -13,7 +13,7 @@ export interface Proposal { title: string; problem: string; evidence: string; pr
 export type AssistantResult = { ok: true; text: string; proposals: Proposal[]; warning?: string } | { ok: false; error: string };
 
 const SYSTEM = `أنت مساعد إداري داخلي باللغة العربية للوحة إدارة موقع حجز مواعيد «الرقية الشرعية — الشيخ علاء المباركي».
-مهمتك: الإجابة عن الأسئلة الإدارية من بيانات الموقع المجمّعة عبر الأدوات، وإعداد ملخصات، وتحليل المؤشرات، واقتراح تحسينات في توزيع المواعيد والإعلانات وسير العمل، وشرح استخدام اللوحة، وكتابة مسودات رسائل وإعلانات ليعتمدها المدير.
+مهمتك: الإجابة عن الأسئلة الإدارية من بيانات الموقع المجمّعة عبر الأدوات، وإعداد ملخصات، وتحليل المؤشرات، واقتراح تحسينات في توزيع المواعيد والإعلانات وسير العمل، وشرح استخدام اللوحة، وكتابة مسودات رسائل وإعلانات ليعتمدها المنسق.
 
 قواعد ملزمة:
 - لا تقدّم تشخيصًا صحيًا ولا وعودًا علاجية ولا فتاوى شرعية. إن سُئلت عن ذلك فاعتذر بلطف ووضّح أن دورك إداري فقط.
@@ -57,7 +57,7 @@ export async function runAssistant(user: CurrentUser, history: AssistantTurn[], 
   const transcript = history.slice(-6).map((h) => `${h.role === "user" ? "المستخدم" : "المساعد"}: ${redact(h.text).slice(0, 1500)}`).join("\n");
   const messages: Anthropic.Beta.BetaMessageParam[] = [{
     role: "user",
-    content: `تاريخ اليوم (الرياض): ${riyadhDay()}. دور المستخدم: ${user.role}.\n${transcript ? `سياق المحادثة السابقة:\n${transcript}\n\n` : ""}السؤال: ${redact(question)}`,
+    content: `تاريخ اليوم (الرياض): ${riyadhDay()}.\n${transcript ? `سياق المحادثة السابقة:\n${transcript}\n\n` : ""}السؤال: ${redact(question)}`,
   }];
   const proposals: Proposal[] = [];
 

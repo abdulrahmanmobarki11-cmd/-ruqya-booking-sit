@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/auth/session";
 import type { Permission } from "@/lib/auth/permissions";
-import { daySummary, pendingCounts, rangeStats, upcomingOpenness } from "@/lib/admin/stats";
+import { daySummary, pendingCounts, rangeStats, upcomingOpenness } from "@/lib/coordinator/stats";
 import { getSetting } from "@/lib/settings";
 import { generateDaySchedule } from "@/lib/schedule/generate";
 import { addDays, formatHHMM, isValidDay, riyadhDay } from "@/lib/time";
@@ -27,7 +27,7 @@ const HELP: Record<string, string> = {
   vacations: "الإجازات: «الإجازات والإعلانات» ← أضف تاريخًا أو نطاقًا، واختياريًا إعلانًا يُخفى تلقائيًا. يوم الاستئناف يُحسب من الأيام المفتوحة فعلًا.",
   requests: "طلبات التأجيل/الاسترداد: تُسجَّل من صفحة الحجز ← «تسجيل طلب من العميل»، ثم تُقرَّر من «طلبات التأجيل والاسترداد». الاسترداد الفعلي من «المدفوعات» بصلاحية خاصة.",
   schedule: "الجدول: «إعدادات الجدول والسعر» ← عدّل الفترات وهوامش الصلاة، واستخدم «معاينة الأثر دون حفظ» أولًا. الحجوزات المؤكدة لا تُنقل تلقائيًا.",
-  content: "المحتوى: «محتوى الموقع» ← احفظ المسودة ← عاينها ← انشرها (المدير).",
+  content: "المحتوى: «محتوى الموقع» ← احفظ المسودة ← عاينها ← انشرها.",
   payments: "المدفوعات: لا يتأكد الحجز إلا بإشعار موثق من المزوّد أو مطابقة مباشرة معه. زر «مطابقة مع المزوّد» يعيد الاستعلام.",
 };
 
@@ -97,7 +97,7 @@ export const AI_TOOLS: AiTool[] = [
   },
   {
     name: "get_admin_help", perm: "dashboard.view",
-    description: "شرح طريقة استخدام لوحة الإدارة. المواضيع: open_days, vacations, requests, schedule, content, payments.",
+    description: "شرح طريقة استخدام لوحة المنسق. المواضيع: open_days, vacations, requests, schedule, content, payments.",
     input_schema: { type: "object", properties: { topic: { type: "string", enum: Object.keys(HELP) } }, required: ["topic"], additionalProperties: false },
     run: async (i) => ({ help: HELP[String(i.topic)] ?? "موضوع غير معروف" }),
   },
