@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getSetting, saveSetting, type SettingsKey } from "@/lib/settings";
 import { generateDaySchedule, validateScheduleConfig } from "@/lib/schedule/generate";
 import { flagConflictingBookings } from "@/lib/schedule/recheck";
+import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import type { Anchor, PrayerName, ScheduleConfig } from "@/lib/schedule/types";
 import { formatDayShortAr, riyadhDay } from "@/lib/time";
 import { normalizePhone } from "@/lib/validation";
@@ -79,6 +80,7 @@ export async function saveScheduleAction(_: ActionResult, fd: FormData): Promise
 
   await saveSetting("schedule", cfg, user.id, str(fd, "note") || null || undefined);
   const flagged = await flagConflictingBookings(cfg);
+  await ensureWeeklyNotices({ force: true }); // يُعاد بناء ملخص الأسبوع ويُشعر المنسق إن تغيّرت الأوقات
   await audit(user, "settings.schedule", null, { flagged });
   revalidatePath("/coordinator/schedule");
   return { ok: `حُفظت الإعدادات وأُعيد حساب المواعيد غير المحجوزة. ${impact}${flagged ? ` تنبيه: ${flagged} حجز مؤكد يتعارض مع الإعداد الجديد عُلّم «يحتاج مراجعة» ولم يُغيَّر.` : ""}` };

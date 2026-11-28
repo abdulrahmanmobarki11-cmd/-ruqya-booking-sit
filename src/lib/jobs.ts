@@ -8,6 +8,7 @@ import { syncPayment } from "@/lib/payments/sync";
 import { cleanupRateLimits } from "@/lib/ratelimit";
 import { getSetting } from "@/lib/settings";
 import { markBookingUnpaid } from "@/lib/booking/manual-payment";
+import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import { MANUAL_PROVIDER } from "@/lib/booking/service";
 
 /** المهام الدورية — تُشغَّل عبر /api/cron/tick من جدولة خارجية (كل 5 دقائق مثلًا). */
@@ -66,6 +67,8 @@ export async function runTick() {
     await db.updateTable("bookings").set({ patient_id: null }).where("anonymized_at", "is not", null).where("patient_id", "is not", null).execute();
     await sql`DELETE FROM patients p WHERE NOT EXISTS (SELECT 1 FROM bookings b WHERE b.patient_id = p.id)`.execute(db);
   }
+  // ملخص المواقيت الأسبوعي (الأسبوع الحالي والقادم) وإشعار المنسق
+  report.scheduleNotices = await ensureWeeklyNotices();
   await cleanupRateLimits();
   await db.deleteFrom("sessions").where("expires_at", "<", new Date()).execute();
   return report;

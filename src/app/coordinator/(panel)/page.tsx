@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
+import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import { daySummary, pendingCounts, rangeStats, upcomingOpenness } from "@/lib/coordinator/stats";
 import { BOOKING_STATUS_AR } from "@/lib/booking/statuses";
 import { addDays, formatDayAr, formatDayShortAr, formatSar, formatTimeAr, riyadhDay } from "@/lib/time";
@@ -17,6 +18,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     ? await db.selectFrom("bookings").select(["id", "reference", "customer_name", "slot_start", "status", "payment_status"])
         .where("day", "=", today).where("status", "!=", "cancelled").orderBy("slot_start").execute()
     : [];
+  await ensureWeeklyNotices(); // ملخص المواقيت الأسبوعي حتى لو لم تعمل المهام الدورية
+  const unreadNotices = await db.selectFrom("schedule_notices").select(["id", "summary", "has_changes"]).where("read_at", "is", null).orderBy("week_start").execute();
   const upcoming = await db.selectFrom("bookings").select(["day", (eb) => eb.fn.countAll<string>().as("n")])
     .where("day", ">", today).where("day", "<=", addDays(today, 14)).where("status", "in", ["confirmed", "reschedule_requested", "refund_requested"])
     .groupBy("day").orderBy("day").execute();
@@ -27,6 +30,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <h1>الرئيسية</h1>
       <p className="muted">{formatDayAr(today)}</p>
 
+      {unreadNotices.length > 0 && (
+        <section className="alert alert-pref">
+          <strong>تحديث مواقيت الأسبوع ({unreadNotices.length})</strong>
+          {unreadNotices.map((n) => <p key={n.id} style={{ whiteSpace: "pre-line", margin: "6px 0 0" }}>{n.summary}</p>)}
+          <p style={{ margin: "8px 0 0" }}><Link href="/coordinator/schedule-updates">عرض التفاصيل وتعليمه كمقروء</Link></p>
+        </section>
+      )}
       {(pend.pendingPayment > 0 || pend.requests > 0 || pend.needsReview > 0 || openness.unopenedWorkdays.length > 0 || todaySum.warnings.length > 0) && (
         <section className="card" aria-labelledby="alerts">
           <h2 id="alerts">تنبيهات تحتاج انتباهك</h2>

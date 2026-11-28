@@ -111,6 +111,16 @@ export interface PatientsTable {
   updated_at: Generated<Date>;
   updated_by: string | null;
 }
+export interface ScheduleNoticesTable {
+  id: Generated<string>;
+  week_start: ColumnType<string, string, string>;
+  has_changes: boolean;
+  summary: string;
+  details: ColumnType<unknown, string, string>;
+  read_at: TsNullable;
+  read_by: string | null;
+  created_at: Generated<Date>;
+}
 export interface BookingEventsTable {
   id: Generated<string>; booking_id: string; type: string; from_status: string | null; to_status: string | null;
   actor_type: "system" | "customer" | "user" | "provider"; actor_id: string | null; actor_name: string | null;
@@ -139,7 +149,7 @@ export interface CustomerRequestsTable {
   created_by: string | null; created_at: Generated<Date>;
 }
 export interface NotificationsTable {
-  id: Generated<string>; booking_id: string | null; kind: "confirmation" | "reminder" | "manual" | "cancellation" | "payment_request"; channel: Generated<string>;
+  id: Generated<string>; booking_id: string | null; kind: "confirmation" | "reminder" | "manual" | "cancellation" | "payment_request" | "schedule_update"; channel: Generated<string>;
   status: "sent" | "failed" | "pending_setup"; body: string; provider_message_id: string | null; error: string | null;
   created_at: Generated<Date>;
 }
@@ -174,6 +184,7 @@ export interface DB {
   announcements: AnnouncementsTable;
   bookings: BookingsTable;
   patients: PatientsTable;
+  schedule_notices: ScheduleNoticesTable;
   booking_events: BookingEventsTable;
   payments: PaymentsTable;
   payment_events: PaymentEventsTable;

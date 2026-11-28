@@ -8,7 +8,7 @@ export function AdminNav({ items }: { items: NavItem[] }) {
   const path = usePathname();
   const router = useRouter();
   const groups = [...new Set(items.map((i) => i.group))];
-  const isActive = (href: string) => (href === "/coordinator" ? path === "/coordinator" : path.startsWith(href));
+  const isActive = (href: string) => (href === "/coordinator" ? path === "/coordinator" : path === href || path.startsWith(href + "/"));
   return (
     <>
       <nav className="admin-side" aria-label="قائمة لوحة المنسق">

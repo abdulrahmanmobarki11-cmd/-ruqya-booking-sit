@@ -44,7 +44,7 @@ export default async function Messages() {
         <h2>سجل الرسائل</h2>
         <div className="table-wrap"><table className="data"><thead><tr><th>الوقت</th><th>الحجز</th><th>النوع</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>
           {log.map((n) => <tr key={n.id}><td>{formatDateTimeAr(n.created_at)}</td><td>{n.bid ? <Link href={`/coordinator/bookings/${n.bid}`} dir="ltr">{n.reference}</Link> : "—"}</td>
-            <td>{({ confirmation: "تأكيد", reminder: "تذكير", manual: "يدوية", cancellation: "إلغاء", payment_request: "طلب دفع" } as const)[n.kind]}</td><td><span className={`badge ${ST[n.status][1]}`}>{ST[n.status][0]}</span></td><td className="wrap small">{n.error}</td></tr>)}
+            <td>{({ confirmation: "تأكيد", reminder: "تذكير", manual: "يدوية", cancellation: "إلغاء", payment_request: "طلب دفع", schedule_update: "تحديث المواقيت" } as const)[n.kind]}</td><td><span className={`badge ${ST[n.status][1]}`}>{ST[n.status][0]}</span></td><td className="wrap small">{n.error}</td></tr>)}
           {log.length === 0 && <tr><td colSpan={5} className="muted">لا توجد رسائل.</td></tr>}
         </tbody></table></div>
       </section>

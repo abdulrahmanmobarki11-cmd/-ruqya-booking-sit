@@ -119,3 +119,29 @@ describe("جدول رمضان: من بعد التراويح حتى 2 ليلًا"
     expect(validateScheduleConfig({ ...cfg, ramadan: { ...cfg.ramadan, capacity: 30 } }).length).toBeGreaterThan(0);
   });
 });
+
+describe("ملخص المواقيت الأسبوعي", () => {
+  it("يرصد تغيّر الأذان وبداية الفترات بين أسبوعين", async () => {
+    const { buildWeek, diffWeeks, weekStartOf } = await import("@/lib/schedule/weekly");
+    const ws = weekStartOf("2027-01-20");
+    expect(new Date(ws + "T00:00:00Z").getUTCDay()).toBe(0);
+    const prevWs = new Date(Date.parse(ws + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
+    const d = diffWeeks(ws, buildWeek(ws, cfg), buildWeek(prevWs, cfg));
+    expect(d.days.map((x) => new Date(x.day + "T00:00:00Z").getUTCDay())).toEqual([0, 1, 2, 3]);
+    expect(d.hasChanges).toBe(true); // المغرب يتأخر أسبوعيًا في يناير
+    expect(d.summary).toContain("أذان المغرب");
+    expect(d.summary).toContain("أول حالة في فترة المغرب");
+  });
+  it("لا تغيير عند مقارنة أسبوع بنفسه", async () => {
+    const { buildWeek, diffWeeks } = await import("@/lib/schedule/weekly");
+    const w = buildWeek("2027-01-17", cfg);
+    const d = diffWeeks("2027-01-17", w, w);
+    expect(d.hasChanges).toBe(false);
+    expect(d.summary).toContain("لا تغيير");
+  });
+  it("يُعلن بداية جدول رمضان", async () => {
+    const { buildWeek, diffWeeks } = await import("@/lib/schedule/weekly");
+    const d = diffWeeks("2027-02-07", buildWeek("2027-02-07", cfg), buildWeek("2027-01-31", cfg));
+    expect(d.summary).toContain("يبدأ جدول رمضان");
+  });
+});

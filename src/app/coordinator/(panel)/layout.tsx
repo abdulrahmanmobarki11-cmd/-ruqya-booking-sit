@@ -22,6 +22,7 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/coordinator/messages", label: "الرسائل والقوالب", group: "التشغيل", perm: "messages.manage" },
   { href: "/coordinator/calendar", label: "التقويم وفتح الأيام", group: "الجدول", perm: "calendar.manage" },
   { href: "/coordinator/vacations", label: "الإجازات والإعلانات", group: "الجدول", perm: "vacations.manage" },
+  { href: "/coordinator/schedule-updates", label: "تحديثات المواقيت", group: "الجدول", perm: "calendar.manage" },
   { href: "/coordinator/schedule", label: "إعدادات الجدول والسعر", group: "الجدول", perm: "schedule.manage" },
   { href: "/coordinator/content", label: "محتوى الموقع", group: "الموقع", perm: "content.edit" },
   { href: "/coordinator/reports", label: "التقارير", group: "التحليل", perm: "reports.view" },
