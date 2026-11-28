@@ -64,7 +64,9 @@ export async function getDaySlots(day: string, opts: { cfg?: ScheduleConfig; now
   const now = opts.now ?? new Date();
   const schedule = generateDaySchedule(day, cfg);
   const dayStart = riyadhToDate(day, 0);
-  const dayEnd = riyadhToDate(addDays(day, 1), 0);
+  // مواعيد رمضان قد تمتد بعد منتصف الليل؛ نغطي حتى نهاية آخر موعد مولَّد.
+  const lastEnd = Math.max(1440, ...schedule.slots.map((s) => s.end));
+  const dayEnd = riyadhToDate(day, lastEnd);
 
   const [bookings, closures] = await Promise.all([
     db.selectFrom("bookings").select(["slot_start", "slot_end", "status"])
@@ -97,9 +99,16 @@ export async function getCalendar(opts: { now?: Date } = {}) {
   const [cfg, booking] = await Promise.all([getSetting("schedule"), getSetting("booking")]);
   const today = riyadhDay(now);
   const last = addDays(today, booking.calendarDays - 1);
-  const ctx = await loadDayContext(today, last);
+  // بعد منتصف الليل في رمضان تبقى مواعيد «الليلة السابقة» متاحة حتى 2:00، فنضيف أمس إن بقي فيه موعد قادم.
+  const yesterday = addDays(today, -1);
+  const ctx = await loadDayContext(yesterday, last);
 
   const days: { day: string; state: DayState; available: number }[] = [];
+  if (ctx.openDays.has(yesterday) && !inVacation(yesterday, ctx.vacations)) {
+    const y = await getDaySlots(yesterday, { cfg, now });
+    const avail = y.activeCount >= y.dailyLimit ? 0 : y.slots.filter((s) => s.state === "available").length;
+    if (avail > 0) days.push({ day: yesterday, state: "open", available: avail });
+  }
   for (let d = today; d <= last; d = addDays(d, 1)) {
     if (!ctx.openDays.has(d) || inVacation(d, ctx.vacations)) { days.push({ day: d, state: "vacation", available: 0 }); continue; }
     const { slots, activeCount, dailyLimit } = await getDaySlots(d, { cfg, now });

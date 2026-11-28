@@ -61,7 +61,8 @@ export function parseHHMM(s: string): number {
 }
 
 export function formatHHMM(minutes: number): string {
-  const h = Math.floor(minutes / 60), m = minutes % 60;
+  const mm = ((minutes % 1440) + 1440) % 1440;
+  const h = Math.floor(mm / 60), m = mm % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
@@ -72,9 +73,11 @@ const dayShortFmt = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { time
 const hijriFmt = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
 const dateTimeFmt = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: TZ, dateStyle: "medium", timeStyle: "short" });
 
-/** مثال: «4:50 م» */
+/** مثال: «4:50 مساءً»، و«1:30 ليلًا» لما بين منتصف الليل والفجر. */
 export function formatTimeAr(at: Date): string {
-  return timeFmt.format(at).replace("ص", "صباحًا").replace("م", "مساءً");
+  const s = timeFmt.format(at);
+  if (s.includes("ص")) return riyadhMinutes(at) < 4 * 60 ? s.replace("ص", "ليلًا") : s.replace("ص", "صباحًا");
+  return s.replace("م", "مساءً");
 }
 export function formatMinutesAr(minutes: number, day = "2026-01-04"): string {
   return formatTimeAr(riyadhToDate(day, minutes));

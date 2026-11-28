@@ -1,6 +1,22 @@
 import { formatHHMM, parseHHMM } from "@/lib/time";
-import { prayerTimesFor } from "./prayer";
-import { PRAYER_LABELS, type Anchor, type DaySchedule, type GeneratedSlot, type Interval, type ScheduleConfig } from "./types";
+import { isRamadanNightByCalendar, prayerTimesFor } from "./prayer";
+import { PRAYER_LABELS, type Anchor, type DaySchedule, type GeneratedSlot, type Interval, type PeriodConfig, type ScheduleConfig } from "./types";
+
+export const RAMADAN_PERIOD_KEY = "ramadan";
+
+/** هل يُطبَّق جدول رمضان على مساء هذا التاريخ؟ (تقويم أم القرى، أو التواريخ المحددة يدويًا) */
+export function isRamadanScheduleDay(day: string, cfg: ScheduleConfig): boolean {
+  const r = cfg.ramadan;
+  if (!r?.enabled) return false;
+  if (r.firstNight && r.lastNight) return day >= r.firstNight && day <= r.lastNight;
+  return isRamadanNightByCalendar(day);
+}
+
+/** وقت نهاية رمضان بالدقائق منذ منتصف ليل يوم الموعد (02:00 ← 1560). */
+export function ramadanEndMinutes(cfg: ScheduleConfig): number {
+  const e = parseHHMM(cfg.ramadan.endTime);
+  return e < 12 * 60 ? 1440 + e : e;
+}
 
 /**
  * يولّد جدول يوم واحد (دالة نقية — لا تعتمد على قاعدة البيانات):
@@ -9,12 +25,20 @@ import { PRAYER_LABELS, type Anchor, type DaySchedule, type GeneratedSlot, type 
  * 3. لكل فترة: يضع مواعيد متتالية بمدة الجلسة من بدايتها، ويتخطى أي موعد يتقاطع مع حجب،
  *    ولا يتجاوز نهاية الفترة ولا نافذة العمل (4:50 م – 10:30 م افتراضيًا)، حتى يبلغ سعة الفترة.
  * 4. إن تعذّر بلوغ السعة يضيف تنبيهًا للمدير — ولا يمدّد الوقت تلقائيًا.
+ * في ليالي رمضان: فترة واحدة من بعد العشاء والتراويح حتى وقت النهاية بعد منتصف الليل (2:00 افتراضيًا)،
+ * وتُحسب الدقائق من منتصف ليل يوم الموعد (فـ 1:30 ليلًا = 1530 دقيقة) ليبقى الموعد منسوبًا إلى تلك الليلة.
  */
 export function generateDaySchedule(day: string, cfg: ScheduleConfig): DaySchedule {
-  const { times, isRamadan } = prayerTimesFor(day, cfg.city.latitude, cfg.city.longitude, cfg.ramadanIshaExtraMinutes);
+  const ramadanSchedule = isRamadanScheduleDay(day, cfg);
+  const { times, isRamadan } = prayerTimesFor(day, cfg.city.latitude, cfg.city.longitude, cfg.ramadanIshaExtraMinutes,
+    ramadanSchedule || isRamadanNightByCalendar(day));
   const warnings: string[] = [];
-  const windowStart = parseHHMM(cfg.windowStart);
-  const windowEnd = parseHHMM(cfg.windowEnd);
+  const windowStart = ramadanSchedule ? times.isha + cfg.ramadan.startAfterIshaMinutes : parseHHMM(cfg.windowStart);
+  const windowEnd = ramadanSchedule ? ramadanEndMinutes(cfg) : parseHHMM(cfg.windowEnd);
+  const activePeriods: PeriodConfig[] = ramadanSchedule
+    ? [{ key: RAMADAN_PERIOD_KEY, label: cfg.ramadan.label, capacity: cfg.ramadan.capacity,
+        start: { type: "fixed", time: "00:00" }, end: { type: "fixed", time: "23:59" } }]
+    : cfg.periods;
   const dur = cfg.slotMinutes;
 
   const blocks: Interval[] = [];
@@ -27,7 +51,8 @@ export function generateDaySchedule(day: string, cfg: ScheduleConfig): DaySchedu
   }
   blocks.sort((a, b) => a.start - b.start);
 
-  const resolve = (a: Anchor): number => {
+  const resolve = (a: Anchor, edge: "start" | "end"): number => {
+    if (ramadanSchedule) return edge === "start" ? windowStart : windowEnd;
     if (a.type === "fixed") return parseHHMM(a.time);
     const adhan = times[a.prayer];
     const pb = a.prayer === "asr" || a.prayer === "maghrib" || a.prayer === "isha" ? cfg.prayerBlocks[a.prayer] : { before: 0, after: 0 };
@@ -40,9 +65,9 @@ export function generateDaySchedule(day: string, cfg: ScheduleConfig): DaySchedu
   let lastEnd = -Infinity;
   let total = 0;
 
-  for (const p of cfg.periods) {
-    const pStart = Math.max(resolve(p.start), windowStart, lastEnd);
-    const pEnd = Math.min(resolve(p.end), windowEnd);
+  for (const p of activePeriods) {
+    const pStart = Math.max(resolve(p.start, "start"), windowStart, lastEnd);
+    const pEnd = Math.min(resolve(p.end, "end"), windowEnd);
     let cursor = pStart;
     let count = 0;
     while (count < p.capacity && total < cfg.dailyLimit) {
@@ -63,11 +88,11 @@ export function generateDaySchedule(day: string, cfg: ScheduleConfig): DaySchedu
     }
   }
 
-  const capacitySum = cfg.periods.reduce((s, p) => s + p.capacity, 0);
-  if (capacitySum !== cfg.dailyLimit) {
+  const capacitySum = activePeriods.reduce((s, p) => s + p.capacity, 0);
+  if (!ramadanSchedule && capacitySum !== cfg.dailyLimit) {
     warnings.push(`مجموع سعات الفترات (${capacitySum}) لا يساوي الحد اليومي (${cfg.dailyLimit}).`);
   }
-  return { day, prayers: times, isRamadan, blocks, periods, slots, warnings };
+  return { day, prayers: times, isRamadan, ramadanSchedule, blocks, periods, slots, warnings };
 }
 
 /** تحقق من صحة الإعداد قبل حفظه. يعيد قائمة أخطاء (فارغة = صالح). */
@@ -95,6 +120,14 @@ export function validateScheduleConfig(cfg: ScheduleConfig): string[] {
   if (sum !== cfg.dailyLimit) errs.push(`مجموع سعات الفترات (${sum}) يجب أن يساوي الحد اليومي (${cfg.dailyLimit}). عدّل الحد اليومي صراحة إن أردت تغييره.`);
   for (const b of cfg.breaks) {
     try { if (parseHHMM(b.end) <= parseHHMM(b.start)) errs.push(`استراحة غير صالحة: ${b.label}`); } catch (e) { errs.push((e as Error).message); }
+  }
+  if (cfg.ramadan?.enabled) {
+    const r = cfg.ramadan;
+    try { const e = parseHHMM(r.endTime); if (e >= 12 * 60 && e < 20 * 60) errs.push("نهاية جدول رمضان يجب أن تكون ليلًا (مثل 02:00)."); }
+    catch (e) { errs.push((e as Error).message); }
+    if (!Number.isInteger(r.startAfterIshaMinutes) || r.startAfterIshaMinutes < 0 || r.startAfterIshaMinutes > 240) errs.push("بداية رمضان بعد العشاء يجب أن تكون بين 0 و240 دقيقة.");
+    if (!Number.isInteger(r.capacity) || r.capacity < 1 || r.capacity > cfg.dailyLimit) errs.push("عدد حالات ليلة رمضان يجب ألا يتجاوز الحد اليومي.");
+    if (Boolean(r.firstNight) !== Boolean(r.lastNight) || (r.firstNight && r.lastNight && r.lastNight < r.firstNight)) errs.push("حدّد أول وآخر ليلة رمضان معًا (أو اتركهما فارغين لاعتماد تقويم أم القرى).");
   }
   if (Math.abs(cfg.city.latitude) > 90 || Math.abs(cfg.city.longitude) > 180) errs.push("إحداثيات المدينة غير صالحة.");
   return errs;

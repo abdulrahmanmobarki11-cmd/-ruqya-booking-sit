@@ -39,6 +39,8 @@ export interface ScheduleConfig {
   prayerBlocks: Record<"asr" | "maghrib" | "isha", PrayerBlock>;
   /** دقائق تُضاف إلى العشاء في رمضان (أم القرى: 120 دقيقة بعد المغرب بدل 90) */
   ramadanIshaExtraMinutes: number;
+  /** جدول ليالي رمضان: فترة واحدة من بعد التراويح حتى وقت نهاية بعد منتصف الليل */
+  ramadan: RamadanConfig;
   periods: PeriodConfig[];
   /** استراحات ثابتة اختيارية */
   breaks: { start: string; end: string; label: string }[];
@@ -46,10 +48,25 @@ export interface ScheduleConfig {
   minLeadMinutes: number;
 }
 
+export interface RamadanConfig {
+  enabled: boolean;
+  /** اسم الفترة الظاهر للعميل */
+  label: string;
+  /** بداية الحجز = أذان العشاء (بتوقيت رمضان) + هذه الدقائق (العشاء + التراويح) */
+  startAfterIshaMinutes: number;
+  /** نهاية الحجز (بعد منتصف الليل، صباح اليوم التالي) بصيغة HH:MM */
+  endTime: string;
+  /** عدد الحالات في الليلة (افتراضيًا = الحد اليومي) */
+  capacity: number;
+  /** تجاوز يدوي لأول وآخر ليلة تراويح (YYYY-MM-DD لتاريخ المساء) عند اختلاف الإعلان الرسمي عن تقويم أم القرى */
+  firstNight: string | null;
+  lastNight: string | null;
+}
+
 export interface Interval { start: number; end: number; label: string; kind: "prayer" | "break" }
 
 export interface GeneratedSlot {
-  start: number;  // دقائق منذ منتصف الليل (الرياض)
+  start: number;  // دقائق منذ منتصف ليل يوم الموعد (الرياض) — قد تتجاوز 1440 لمواعيد ما بعد منتصف الليل في رمضان
   end: number;
   periodKey: string;
 }
@@ -58,6 +75,8 @@ export interface DaySchedule {
   day: string;
   prayers: Record<PrayerName, number>;
   isRamadan: boolean;
+  /** ليلة تراويح يُطبَّق فيها جدول رمضان */
+  ramadanSchedule: boolean;
   blocks: Interval[];
   periods: { key: string; label: string; capacity: number; start: number; end: number; generated: number }[];
   slots: GeneratedSlot[];

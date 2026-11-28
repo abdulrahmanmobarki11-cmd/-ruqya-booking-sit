@@ -16,9 +16,9 @@ export async function GET(req: Request) {
   await releaseExpiredHolds();
   if (!(await isDayBookable(day))) return NextResponse.json({ day, bookable: false, periods: [] });
   const cfg = await getSetting("schedule");
-  const { slots, activeCount, dailyLimit } = await getDaySlots(day, { cfg });
+  const { slots, activeCount, dailyLimit, schedule } = await getDaySlots(day, { cfg });
   const full = activeCount >= dailyLimit;
-  const periods = cfg.periods.map((p) => ({
+  const periods = schedule.periods.map((p) => ({
     key: p.key, label: p.label,
     slots: slots.filter((s) => s.periodKey === p.key).map((s) => ({
       start: s.start, label: formatTimeAr(new Date(s.start)), available: !full && s.state === "available",

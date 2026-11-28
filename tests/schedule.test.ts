@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCHEDULE } from "@/lib/schedule/defaults";
-import { generateDaySchedule, validateScheduleConfig } from "@/lib/schedule/generate";
+import { generateDaySchedule, isRamadanScheduleDay, validateScheduleConfig } from "@/lib/schedule/generate";
 import { prayerTimesFor } from "@/lib/schedule/prayer";
 import { formatHHMM, riyadhToDate, riyadhMinutes, riyadhDay } from "@/lib/time";
 
@@ -40,8 +40,14 @@ describe("توليد المواعيد", () => {
   }
   it("تنبيه عند تعذّر توفير العدد (الصيف: العشاء متأخر)", () => {
     const s = generateDaySchedule("2027-06-20", cfg);
-    expect(s.periods.find((p) => p.key === "isha")!.generated).toBeLessThan(15);
+    expect(s.periods.find((p) => p.key === "isha")!.generated).toBeLessThan(16);
     expect(s.warnings.join(" ")).toContain("بعد العشاء");
+  });
+  it("التوزيع الافتراضي 4 + 6 + 16 = 26، ويكتمل في الشتاء", () => {
+    expect(cfg.periods.map((p) => p.capacity)).toEqual([4, 6, 16]);
+    const s = generateDaySchedule("2026-11-29", cfg);
+    expect(s.slots.length).toBe(26);
+    expect(s.warnings).toEqual([]);
   });
   it("الاستراحة تُستبعد", () => {
     const withBreak = { ...cfg, breaks: [{ start: "20:00", end: "20:30", label: "استراحة" }] };
@@ -61,5 +67,37 @@ describe("الوقت بتوقيت الرياض", () => {
     expect(d.toISOString()).toBe("2026-12-06T13:50:00.000Z");
     expect(riyadhMinutes(d)).toBe(16 * 60 + 50);
     expect(riyadhDay(new Date("2026-12-06T21:30:00Z"))).toBe("2026-12-07");
+  });
+});
+
+describe("جدول رمضان: من بعد التراويح حتى 2 ليلًا", () => {
+  it("أول ليلة تراويح مساء اليوم السابق لـ 1 رمضان، وتنتهي ليلة آخر يوم", () => {
+    expect(isRamadanScheduleDay("2027-02-06", cfg)).toBe(false);
+    expect(isRamadanScheduleDay("2027-02-07", cfg)).toBe(true);
+    expect(isRamadanScheduleDay("2027-03-07", cfg)).toBe(true);
+    expect(isRamadanScheduleDay("2027-03-08", cfg)).toBe(false);
+  });
+  it("فترة واحدة تبدأ بعد العشاء + التراويح وتنتهي عند 2:00 ليلًا", () => {
+    const s = generateDaySchedule("2027-02-20", cfg);
+    expect(s.ramadanSchedule).toBe(true);
+    expect(s.periods.map((p) => p.key)).toEqual(["ramadan"]);
+    expect(s.slots[0].start).toBe(s.prayers.isha + cfg.ramadan.startAfterIshaMinutes);
+    expect(s.slots.at(-1)!.end).toBeLessThanOrEqual(24 * 60 + 120);
+    expect(s.slots.at(-1)!.start).toBeGreaterThan(24 * 60); // مواعيد بعد منتصف الليل منسوبة لنفس الليلة
+    expect(riyadhToDate("2027-02-20", s.slots.at(-1)!.start).toISOString().slice(0, 10)).toBe("2027-02-20"); // 01:xx الرياض = 22:xx UTC
+    if (s.slots.length < 26) expect(s.warnings.length).toBeGreaterThan(0);
+  });
+  it("التحديد اليدوي لليالي رمضان يتقدّم على التقويم", () => {
+    const manual = { ...cfg, ramadan: { ...cfg.ramadan, firstNight: "2027-02-08", lastNight: "2027-03-08" } };
+    expect(isRamadanScheduleDay("2027-02-07", manual)).toBe(false);
+    expect(isRamadanScheduleDay("2027-03-08", manual)).toBe(true);
+  });
+  it("تعطيل جدول رمضان يعيد الفترات المعتادة", () => {
+    const off = { ...cfg, ramadan: { ...cfg.ramadan, enabled: false } };
+    expect(generateDaySchedule("2027-02-20", off).periods.map((p) => p.key)).toEqual(["asr", "maghrib", "isha"]);
+  });
+  it("التحقق يرفض نهاية نهارية أو سعة أكبر من الحد اليومي", () => {
+    expect(validateScheduleConfig({ ...cfg, ramadan: { ...cfg.ramadan, endTime: "15:00" } }).length).toBeGreaterThan(0);
+    expect(validateScheduleConfig({ ...cfg, ramadan: { ...cfg.ramadan, capacity: 30 } }).length).toBeGreaterThan(0);
   });
 });

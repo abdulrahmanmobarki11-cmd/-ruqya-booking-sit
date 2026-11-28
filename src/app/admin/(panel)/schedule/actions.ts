@@ -46,6 +46,15 @@ function parseSchedule(fd: FormData, current: ScheduleConfig): ScheduleConfig {
       isha: { before: num(fd, "isha_before"), after: num(fd, "isha_after") },
     },
     ramadanIshaExtraMinutes: num(fd, "ramadanExtra"),
+    ramadan: {
+      enabled: fd.get("ramadanEnabled") === "1",
+      label: str(fd, "ramadanLabel") || "بعد التراويح",
+      startAfterIshaMinutes: num(fd, "ramadanStartAfterIsha"),
+      endTime: str(fd, "ramadanEnd"),
+      capacity: num(fd, "ramadanCapacity"),
+      firstNight: str(fd, "ramadanFirstNight") || null,
+      lastNight: str(fd, "ramadanLastNight") || null,
+    },
     minLeadMinutes: num(fd, "minLead"),
     periods, breaks,
   };

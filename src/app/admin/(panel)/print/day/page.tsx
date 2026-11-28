@@ -14,7 +14,7 @@ export default async function PrintDay({ searchParams }: { searchParams: Promise
       .where("day", "=", day).where("status", "in", ["confirmed", "reschedule_requested", "refund_requested", "completed", "no_show"]).orderBy("slot_start").execute(),
     getSetting("schedule"),
   ]);
-  const label = (k: string) => cfg.periods.find((p) => p.key === k)?.label ?? k;
+  const label = (k: string) => (k === "ramadan" ? cfg.ramadan.label : cfg.periods.find((p) => p.key === k)?.label ?? k);
   return (
     <>
       <div className="no-print row" style={{ marginBottom: 12 }}><PrintButton /></div>

@@ -85,6 +85,21 @@ describe("الحجز", () => {
   });
 });
 
+describe("رمضان بعد منتصف الليل", () => {
+  it("حجز موعد 1:xx ليلًا يُنسب للمساء ويُمنع تكراره", async () => {
+    const day = "2027-02-20";
+    await openDay(day);
+    const { slots } = await getDaySlots(day);
+    const late = slots.filter((s) => s.startMinutes > 24 * 60 && s.state === "available").at(-1)!;
+    expect(late).toBeTruthy();
+    await createBooking({ ...base, day, slotStart: late.start });
+    expect((await getDaySlots(day)).slots.find((s) => s.start === late.start)!.state).toBe("held");
+    await expect(createBooking({ ...base, phone: "966500000077", day, slotStart: late.start })).rejects.toMatchObject({ code: "slot_unavailable" });
+    const b = await getDb().selectFrom("bookings").select(["day", "period_key"]).executeTakeFirstOrThrow();
+    expect(b).toEqual({ day, period_key: "ramadan" });
+  });
+});
+
 describe("الدفع", () => {
   async function book() {
     const day = nextWorkday();

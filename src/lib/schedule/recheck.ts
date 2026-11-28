@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { generateDaySchedule } from "./generate";
 import type { ScheduleConfig } from "./types";
-import { riyadhMinutes } from "@/lib/time";
+import { riyadhToDate } from "@/lib/time";
 
 /**
  * بعد تغيير الإعدادات: المواعيد غير المحجوزة تُحسب من جديد تلقائيًا (لأنها لا تُخزَّن).
@@ -17,7 +17,8 @@ export async function flagConflictingBookings(cfg: ScheduleConfig): Promise<numb
   for (const b of rows) {
     if (!cache.has(b.day)) cache.set(b.day, generateDaySchedule(b.day, cfg));
     const s = cache.get(b.day)!;
-    const start = riyadhMinutes(b.slot_start), end = riyadhMinutes(b.slot_end);
+    const base = riyadhToDate(b.day, 0).getTime();
+    const start = Math.round((b.slot_start.getTime() - base) / 60000), end = Math.round((b.slot_end.getTime() - base) / 60000);
     const blocked = s.blocks.find((x) => start < x.end && end > x.start);
     const fits = s.slots.some((x) => x.start === start);
     if (blocked || !fits) {

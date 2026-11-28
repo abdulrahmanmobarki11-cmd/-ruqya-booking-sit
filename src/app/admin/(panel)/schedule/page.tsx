@@ -92,6 +92,22 @@ export default async function SchedulePage() {
             <div className="field"><label>إضافة للعشاء في رمضان</label><input name="ramadanExtra" type="number" defaultValue={cfg.ramadanIshaExtraMinutes} /></div>
           </div>
 
+          <h3>جدول ليالي رمضان</h3>
+          <div className="alert alert-info small">
+            في ليالي رمضان تُستبدل الفترات المعتادة بفترة واحدة: من بعد العشاء والتراويح حتى وقت النهاية بعد منتصف الليل.
+            الموعد يُنسب لتاريخ المساء (مثلًا موعد 1:30 ليلًا يظهر ضمن يوم المساء السابق). تُحدَّد الليالي بتقويم أم القرى
+            (ليلة رمضان تبدأ مساء اليوم السابق للأول من رمضان)، ويمكن تحديدها يدويًا إن اختلف الإعلان الرسمي.
+          </div>
+          <label className="checkbox"><input type="checkbox" name="ramadanEnabled" value="1" defaultChecked={cfg.ramadan.enabled} /> تفعيل جدول رمضان</label>
+          <div className="filters" style={{ marginTop: 10 }}>
+            <div className="field"><label>اسم الفترة</label><input name="ramadanLabel" defaultValue={cfg.ramadan.label} /></div>
+            <div className="field"><label>البداية: بعد أذان العشاء بـ (دقيقة) — تشمل العشاء والتراويح</label><input name="ramadanStartAfterIsha" type="number" min={0} max={240} defaultValue={cfg.ramadan.startAfterIshaMinutes} /></div>
+            <div className="field"><label>النهاية (ليلًا، HH:MM)</label><input name="ramadanEnd" defaultValue={cfg.ramadan.endTime} dir="ltr" /></div>
+            <div className="field"><label>عدد الحالات في الليلة</label><input name="ramadanCapacity" type="number" min={1} defaultValue={cfg.ramadan.capacity} /></div>
+            <div className="field"><label>أول ليلة (اختياري)</label><input name="ramadanFirstNight" type="date" defaultValue={cfg.ramadan.firstNight ?? ""} /></div>
+            <div className="field"><label>آخر ليلة (اختياري)</label><input name="ramadanLastNight" type="date" defaultValue={cfg.ramadan.lastNight ?? ""} /></div>
+          </div>
+
           <h3>الفترات</h3>
           <input type="hidden" name="periodCount" value={periods.length} />
           {periods.map((p, i) => <PeriodFields key={i} p={p} i={i} />)}

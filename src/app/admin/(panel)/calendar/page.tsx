@@ -75,7 +75,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <h2>معاينة جدول يوم</h2>
           <form method="get" className="row"><input type="date" name="date" defaultValue={previewDay} aria-label="التاريخ" /><button className="btn btn-sm">عرض</button></form>
         </div>
-        <p><strong>{formatDayAr(previewDay)}</strong> — {formatHijriAr(previewDay)}{schedule.isRamadan && " (رمضان: العشاء بعد المغرب بساعتين)"} · المدينة: {cfg.city.name}</p>
+        <p><strong>{formatDayAr(previewDay)}</strong> — {formatHijriAr(previewDay)}{schedule.ramadanSchedule ? " — ليلة رمضان: جدول «بعد التراويح» حتى " + cfg.ramadan.endTime + " ليلًا" : schedule.isRamadan ? " (رمضان: العشاء بعد المغرب بساعتين)" : ""} · المدينة: {cfg.city.name}</p>
         {schedule.warnings.length > 0 && (
           <div className="alert alert-warning"><strong>تنبيه: تعذّر توفير العدد المطلوب في هذا اليوم.</strong>
             <ul style={{ margin: "6px 0 0" }}>{schedule.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
@@ -92,11 +92,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <div>
             <h3>الفترات</h3>
             <ul>{schedule.periods.map((p) => <li key={p.key}>{p.label}: {p.generated}/{p.capacity} — {formatMinutesAr(p.start, previewDay)} إلى {formatMinutesAr(p.end, previewDay)}</li>)}</ul>
-            <p className="small muted">نافذة العمل: {formatMinutesAr(Number(cfg.windowStart.split(":")[0]) * 60 + Number(cfg.windowStart.split(":")[1]), previewDay)} – {formatMinutesAr(Number(cfg.windowEnd.split(":")[0]) * 60 + Number(cfg.windowEnd.split(":")[1]), previewDay)}</p>
+            {!schedule.ramadanSchedule && <p className="small muted">نافذة العمل: {formatMinutesAr(Number(cfg.windowStart.split(":")[0]) * 60 + Number(cfg.windowStart.split(":")[1]), previewDay)} – {formatMinutesAr(Number(cfg.windowEnd.split(":")[0]) * 60 + Number(cfg.windowEnd.split(":")[1]), previewDay)}</p>}
           </div>
         </div>
 
-        {cfg.periods.map((p) => {
+        {schedule.periods.map((p) => {
           const ps = preview.slots.filter((s) => s.periodKey === p.key);
           const closure = preview.closures.find((c) => c.kind === "period" && c.period_key === p.key);
           return (
