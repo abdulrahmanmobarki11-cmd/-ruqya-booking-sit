@@ -24,7 +24,7 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
         </div>
       </div>
       <form className="card filters no-print" method="get">
-        <div className="field"><label htmlFor="q">بحث</label><input id="q" name="q" type="search" defaultValue={f.q} placeholder="الاسم أو الجوال أو رقم الحجز" /></div>
+        <div className="field"><label htmlFor="q">بحث</label><input id="q" name="q" type="search" defaultValue={f.q} placeholder="الاسم أو الجوال أو رقم الحجز أو الهوية" /></div>
         {f.view ? (
           <div className="field"><label htmlFor="date">التاريخ</label><input id="date" name="date" type="date" defaultValue={date} /><input type="hidden" name="view" value={f.view} /></div>
         ) : (<>
@@ -43,8 +43,8 @@ export default async function Bookings({ searchParams }: { searchParams: Promise
       <div className="spread" style={{ marginBottom: 10 }}>
         <p className="muted small" style={{ margin: 0 }}>{rows.length} نتيجة{from && ` · من ${formatDayShortAr(from)}`}{to && ` إلى ${formatDayShortAr(to)}`}</p>
         <div className="row no-print">
-          {user.permissions.has("bookings.export") && <a className="btn btn-secondary btn-sm" href={`/api/admin/export/bookings?${qs}`}>تصدير CSV (جوال مُقنّع)</a>}
-          {user.permissions.has("bookings.export") && <a className="btn btn-secondary btn-sm" href={`/api/admin/export/bookings?${qs}&fullPhone=1`}>تصدير CSV بالجوال كاملًا</a>}
+          {user.permissions.has("bookings.export") && <a className="btn btn-secondary btn-sm" href={`/api/admin/export/bookings?${qs}`}>تصدير CSV (جوال وهوية مُقنّعة)</a>}
+          {user.permissions.has("bookings.export") && <a className="btn btn-secondary btn-sm" href={`/api/admin/export/bookings?${qs}&fullPhone=1`}>تصدير CSV بالبيانات كاملة</a>}
           {f.view === "day" && <Link className="btn btn-secondary btn-sm" href={`/coordinator/print/day?date=${date}`}>طباعة جدول اليوم</Link>}
         </div>
       </div>

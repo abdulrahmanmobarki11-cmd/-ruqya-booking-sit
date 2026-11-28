@@ -6,13 +6,20 @@ import { requireUser } from "@/lib/auth/session";
 import { BOOKING_STATUS_AR, MANUAL_TRANSITIONS, PAYMENT_STATUS_AR } from "@/lib/booking/statuses";
 import { getSetting } from "@/lib/settings";
 import { bookingVars, renderTemplate, waLink } from "@/lib/notifications/templates";
-import { formatDateTimeAr, formatDayAr, formatSar, formatTimeAr } from "@/lib/time";
+import { formatDateTimeAr, formatDayAr, formatSar, formatTimeAr, formatWhenAr } from "@/lib/time";
+import { ManualPaymentControls } from "@/components/ManualPaymentControls";
+import { ManualResultNotice } from "@/components/ManualResultNotice";
+import { Notice } from "@/components/Notice";
+import { decrypt } from "@/lib/crypto";
+import { MANUAL_PROVIDER } from "@/lib/booking/service";
+import { buildBookingMessage } from "@/lib/notifications/notify";
+import { reopenClosureAction } from "../../calendar/actions";
 import { anonymizeAction, changeStatusAction, resendConfirmationAction, resolveReviewAction } from "../actions";
 import { createRequestAction } from "../../requests/actions";
 
 const NOTIF_AR = { sent: "أُرسلت", failed: "فشلت", pending_setup: "تنتظر الإعداد" } as const;
 
-export default async function BookingDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function BookingDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; result?: string; sent?: string; notice?: string }> }) {
   const user = await requireUser("bookings.view");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
@@ -26,6 +33,13 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     getSetting("content"), getSetting("contact"), getSetting("templates"),
   ]);
   const privacy = await getSetting("privacy");
+  const sp = await searchParams;
+  const manualPending = b.status === "pending_payment" && payments.some((p) => p.provider === MANUAL_PROVIDER);
+  const paymentRequest = manualPending ? await buildBookingMessage(b, "payment_request") : null;
+  let nationalId: string | null = null;
+  if (b.national_id_enc) { try { nationalId = decrypt(b.national_id_enc); } catch { nationalId = "تعذر فك التشفير"; } }
+  const slotClosure = b.status === "cancelled" ? await db.selectFrom("closures").select(["id"]).where("kind", "=", "slot")
+    .where("slot_start", "=", b.slot_start).executeTakeFirst() : undefined;
   const vars = bookingVars(b, content.serviceName, contact.coordinatorWhatsapp || contact.displayPhone);
   const confirmText = renderTemplate(templates.confirmation, vars);
   const transitions = MANUAL_TRANSITIONS[b.status];
@@ -35,6 +49,21 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     <>
       <p className="no-print"><Link href="/coordinator/bookings">← الحجوزات</Link></p>
       <h1>حجز <span dir="ltr">{b.reference}</span></h1>
+      <ManualResultNotice done={sp.done} result={sp.result} sent={sp.sent} />
+      <Notice code={sp.notice} />
+      {manualPending && (
+        <section className="card" style={{ borderColor: "var(--warning)" }}>
+          <h2>بانتظار الدفع (تحويل بنكي)</h2>
+          {b.payment_due_at && <p className="small">آخر موعد للسداد: <strong>{formatWhenAr(b.payment_due_at)}</strong>{b.payment_due_at < new Date() && <span className="badge badge-danger"> انتهت المهلة</span>}</p>}
+          <ManualPaymentControls bookingId={b.id} reference={b.reference} paymentRequestUrl={paymentRequest?.waUrl ?? null} back="booking" />
+        </section>
+      )}
+      {slotClosure && (
+        <div className="alert alert-info">
+          موعد هذا الحجز الملغى مُغلق حاليًا ولا يظهر للعملاء.
+          <ActionForm action={reopenClosureAction}><input type="hidden" name="id" value={slotClosure.id} /><input type="hidden" name="back" value={`/coordinator/bookings/${b.id}`} /><SubmitButton className="btn btn-sm">فتح الموعد للحجز</SubmitButton></ActionForm>
+        </div>
+      )}
       {b.is_demo && <div className="alert alert-info">هذا حجز تجريبي (بيانات وهمية).</div>}
       {b.needs_review && (
         <div className="alert alert-warning">
@@ -53,7 +82,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
           <h2>البيانات</h2>
           <table className="summary"><tbody>
             <tr><th>الاسم</th><td>{b.customer_name}</td></tr>
-            <tr><th>الجوال</th><td dir="ltr" style={{ textAlign: "end" }}>{b.customer_phone}</td></tr>
+            <tr><th>الجوال (واتساب)</th><td dir="ltr" style={{ textAlign: "end" }}>{b.customer_phone}</td></tr>
+            <tr><th>العمر</th><td>{b.patient_age ?? "—"}</td></tr>
+            <tr><th>الهوية / الإقامة</th><td dir="ltr" style={{ textAlign: "end" }}>{nationalId ?? "—"}</td></tr>
             <tr><th>التاريخ</th><td>{formatDayAr(b.day)}</td></tr>
             <tr><th>الوقت</th><td>{formatTimeAr(b.slot_start)} – {formatTimeAr(b.slot_end)}</td></tr>
             <tr><th>المبلغ</th><td>{formatSar(b.price_halalas)}</td></tr>
@@ -79,9 +110,10 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <div className="field"><label htmlFor="to">الحالة الجديدة</label>
                 <select id="to" name="to">{transitions.map((t) => <option key={t} value={t}>{BOOKING_STATUS_AR[t]}</option>)}</select></div>
               <div className="field"><label htmlFor="note">ملاحظة / سبب (إلزامي عند الإلغاء)</label><input id="note" name="note" type="text" maxLength={500} /></div>
+              <label className="checkbox small" style={{ marginBottom: 10 }}><input type="checkbox" name="reopenSlot" value="1" defaultChecked /> عند الإلغاء: فتح الموعد مباشرة ليظهر متاحًا للعملاء</label>
               <SubmitButton confirm="تأكيد تغيير حالة الحجز؟">حفظ</SubmitButton>
             </ActionForm>
-            <p className="small muted">الإلغاء يعيد الموعد للمتاح ولا يُنفذ استردادًا تلقائيًا؛ الاسترداد من صفحة المدفوعات.</p>
+            <p className="small muted">إن ألغيت المربع يبقى الموعد مغلقًا، وتفتحه لاحقًا بزر «فتح الموعد للحجز». الإلغاء لا يُنفذ استردادًا تلقائيًا.</p>
           </section>
         )}
 

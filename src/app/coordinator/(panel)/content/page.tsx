@@ -23,6 +23,7 @@ export default async function ContentPage() {
           <div className="field"><label htmlFor="howItWorks">طريقة الحجز</label><textarea id="howItWorks" name="howItWorks" defaultValue={draft.howItWorks} /></div>
           <div className="field"><label htmlFor="policy">سياسة الحجز والتأجيل والاسترداد</label><div className="hint">استخدم «## » للعناوين و«- » للقوائم.</div><textarea id="policy" name="policy" defaultValue={draft.policy} style={{ minHeight: 260 }} /></div>
           <div className="field"><label htmlFor="privacy">سياسة الخصوصية</label><textarea id="privacy" name="privacy" defaultValue={draft.privacy} style={{ minHeight: 220 }} /></div>
+          <div className="field"><label htmlFor="attendanceNotes">تعليمات الحضور (تظهر للعميل وفي رسالة التأكيد)</label><textarea id="attendanceNotes" name="attendanceNotes" defaultValue={draft.attendanceNotes} /></div>
           <div className="field"><label htmlFor="contactText">نص صفحة التواصل</label><textarea id="contactText" name="contactText" defaultValue={draft.contactText} /></div>
           <SubmitButton>حفظ المسودة</SubmitButton>
         </ActionForm>

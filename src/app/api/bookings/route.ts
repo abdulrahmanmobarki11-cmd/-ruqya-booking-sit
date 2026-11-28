@@ -26,7 +26,8 @@ export async function POST(req: Request) {
   }
   try {
     const r = await createBooking(parsed.data);
-    return NextResponse.json({ reference: r.reference, checkoutUrl: r.checkoutUrl, holdExpires: r.holdExpires });
+    // في وضع التحويل البنكي لا توجد صفحة دفع: يُحوَّل العميل لصفحة حالة طلبه.
+    return NextResponse.json({ reference: r.reference, redirectUrl: r.checkoutUrl ?? r.statusUrl });
   } catch (e) {
     if (e instanceof BookingError) {
       const status = e.code === "payment_unavailable" ? 503 : 409;

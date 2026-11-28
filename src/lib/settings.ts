@@ -5,6 +5,15 @@ import type { ScheduleConfig } from "@/lib/schedule/types";
 import { DEFAULT_CONTENT, type SiteContent } from "@/lib/content-defaults";
 
 export interface BookingSettings {
+  /**
+   * manual_transfer: يُسجَّل الحجز «بانتظار الدفع»، ويتواصل المنسق مع العميل للتحويل البنكي خلال مهلة،
+   * ثم يؤكد أو يلغي بنفسه. online: الدفع عبر بوابة إلكترونية (يُفعَّل بعد ربط البوابة).
+   */
+  paymentMode: "manual_transfer" | "online";
+  /** مهلة السداد بالتحويل البنكي (ساعات) */
+  manualPaymentHours: number;
+  /** إلغاء آلي للحجوزات غير المسددة بعد المهلة (معطّل افتراضيًا: المنسق يقرر بنفسه) */
+  autoCancelUnpaid: boolean;
   priceHalalas: number;
   currency: "SAR";
   holdMinutes: number;
@@ -16,6 +25,8 @@ export interface ContactSettings {
   coordinatorWhatsapp: string; // صيغة دولية بدون + (مثل 9665XXXXXXXX)
   displayPhone: string;
   email: string;
+  /** بيانات التحويل البنكي (اسم المستفيد، البنك، الآيبان) — تظهر في رسالة طلب الدفع */
+  bankDetails: string;
 }
 export interface PrivacySettings {
   storeRequestAttachments: boolean;
@@ -24,18 +35,22 @@ export interface PrivacySettings {
   anonymizeAfterDays: number;
 }
 export interface AiSettings { enabled: boolean; monthlyBudgetUsd: number | null }
-export interface MessageTemplates { confirmation: string; reminder: string; customerWhatsapp: string }
+export interface MessageTemplates { confirmation: string; reminder: string; customerWhatsapp: string; paymentRequest: string; cancelledUnpaid: string }
 
-export const DEFAULT_BOOKING: BookingSettings = { priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
+export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
-export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "" };
+export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "" };
 export const DEFAULT_PRIVACY: PrivacySettings = { storeRequestAttachments: false, attachmentRetentionDays: 30, anonymizeAfterDays: 0 };
 export const DEFAULT_AI: AiSettings = { enabled: false, monthlyBudgetUsd: null };
 export const DEFAULT_TEMPLATES: MessageTemplates = {
   confirmation:
-    "تم تأكيد حجزك ✅\nالخدمة: {service}\nرقم الحجز: {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ المدفوع: {amount}\nللتواصل: {contact}",
+    "تم تأكيد حجزك ✅\nالخدمة: {service}\nرقم الحجز: {reference}\nالمريض: {name}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ المدفوع: {amount}\n\n{attendance}\n\nللتواصل: {contact}",
   reminder: "تذكير بموعدك\nرقم الحجز: {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nللتواصل: {contact}",
   customerWhatsapp: "السلام عليكم، لدي حجز رقم {reference} بتاريخ {date} الساعة {time}.",
+  paymentRequest:
+    "السلام عليكم {name}،\nاستلمنا طلب حجزك رقم {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ: {amount}\n\nلتأكيد الموعد يُرجى التحويل البنكي وإرسال صورة الإيصال هنا قبل: {deadline}\n{bank}\n\nفي حال عدم السداد خلال المهلة يُلغى الموعد.",
+  cancelledUnpaid:
+    "السلام عليكم {name}،\nنعتذر، أُلغي موعدك رقم {reference} ({date} - {time}) لعدم السداد في الوقت المحدد.\nيمكنك الحجز مرة أخرى حسب المواعيد المتوفرة: {link}",
 };
 
 export interface SettingsMap {

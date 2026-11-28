@@ -91,7 +91,12 @@ export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): 
     ...current,
     priceHalalas: Math.round(price * 100),
     holdMinutes: num(fd, "holdMinutes"), calendarDays: num(fd, "calendarDays"), reminderHoursBefore: num(fd, "reminderHours"),
+    paymentMode: (fd.get("paymentMode") === "online" ? "online" : "manual_transfer") as "online" | "manual_transfer",
+    manualPaymentHours: num(fd, "manualPaymentHours"),
+    autoCancelUnpaid: fd.get("autoCancelUnpaid") === "1",
   };
+  if (next.manualPaymentHours < 1 || next.manualPaymentHours > 72) return { error: "مهلة السداد بالتحويل بين 1 و72 ساعة" };
+  if (next.paymentMode === "online" && !process.env.PAYMENT_PROVIDER) return { error: "لا يوجد مزوّد دفع إلكتروني مهيأ" };
   if (!Number.isFinite(price) || price <= 0 || price > 10000) return { error: "سعر غير صالح" };
   if (next.holdMinutes < 5 || next.holdMinutes > 60) return { error: "مهلة الحجز المؤقت بين 5 و60 دقيقة" };
   if (next.calendarDays < 7 || next.calendarDays > 120) return { error: "عدد أيام التقويم بين 7 و120" };
@@ -108,7 +113,10 @@ export async function saveContactAction(_: ActionResult, fd: FormData): Promise<
   const wa = str(fd, "coordinatorWhatsapp");
   const normalized = wa ? normalizePhone(wa) : "";
   if (wa && !normalized) return { error: "رقم واتساب المنسق غير صالح" };
-  await saveSetting("contact", { coordinatorWhatsapp: normalized ?? "", displayPhone: str(fd, "displayPhone").slice(0, 30), email: str(fd, "email").slice(0, 120) }, user.id);
+  await saveSetting("contact", {
+    coordinatorWhatsapp: normalized ?? "", displayPhone: str(fd, "displayPhone").slice(0, 30), email: str(fd, "email").slice(0, 120),
+    bankDetails: String(fd.get("bankDetails") ?? "").trim().slice(0, 500),
+  }, user.id);
   await audit(user, "settings.contact");
   revalidatePath("/coordinator/schedule");
   return { ok: "حُفظت بيانات التواصل." };

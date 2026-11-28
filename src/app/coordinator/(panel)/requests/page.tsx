@@ -51,6 +51,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
             <ActionForm action={decideRequestAction}>
               <input type="hidden" name="id" value={r.id} />
               {r.timing !== "on_time" && <div className="alert alert-warning small">الطلب وصل {r.timing === "late" ? "في يوم الموعد" : "بعد الموعد"}. القبول يُسجَّل استثناءً لعذر، بقرار الشيخ أو المنسق.</div>}
+              {r.type === "reschedule" && <label className="checkbox small" style={{ marginBottom: 8 }}><input type="checkbox" name="reopenOldSlot" value="1" defaultChecked /> فتح الموعد السابق مباشرة ليظهر متاحًا للعملاء (إن ألغيته تفتحه لاحقًا من التقويم)</label>}
               {r.type === "reschedule" && <SlotPicker idPrefix={r.id} days={openDays.map((d) => ({ day: d.day, label: `${formatDayShortAr(d.day)} (${d.available} متاح)` }))} />}
               <div className="field"><label htmlFor={`n-${r.id}`}>ملاحظة القرار</label><input id={`n-${r.id}`} name="note" type="text" maxLength={500} required /></div>
               <div className="row">

@@ -8,7 +8,7 @@ import type { SiteContent } from "@/lib/content-defaults";
 import { getSetting, saveSetting } from "@/lib/settings";
 import type { ActionResult } from "@/components/ActionForm";
 
-const FIELDS = ["serviceName", "intro", "howItWorks", "policy", "privacy", "contactText"] as const;
+const FIELDS = ["serviceName", "intro", "howItWorks", "policy", "privacy", "contactText", "attendanceNotes"] as const;
 
 export async function saveDraftAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const user = await requireUser("content.edit");

@@ -4,6 +4,7 @@ import { AdminNav, type NavItem } from "@/components/AdminNav";
 import { requireUser } from "@/lib/auth/session";
 import type { Permission } from "@/lib/auth/permissions";
 import { integrationStatus } from "@/lib/env";
+import { getSetting } from "@/lib/settings";
 import { logoutAction } from "../login/actions";
 
 export const metadata: Metadata = { title: "لوحة المنسق", robots: { index: false, follow: false } };
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/coordinator", label: "الرئيسية", group: "عام", perm: "dashboard.view" },
+  { href: "/coordinator/pending", label: "بانتظار الدفع", group: "التشغيل", perm: "payments.view" },
   { href: "/coordinator/bookings", label: "الحجوزات", group: "التشغيل", perm: "bookings.view" },
   { href: "/coordinator/requests", label: "طلبات التأجيل والاسترداد", group: "التشغيل", perm: "requests.manage" },
   { href: "/coordinator/payments", label: "المدفوعات", group: "التشغيل", perm: "payments.view" },
@@ -31,6 +33,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const user = await requireUser();
   const items = NAV.filter((n) => user.permissions.has(n.perm)).map(({ href, label, group }) => ({ href, label, group }));
   const pay = integrationStatus().payment;
+  const online = (await getSetting("booking")).paymentMode === "online";
   return (
     <div className="admin-shell">
       <AdminNav items={items} />
@@ -38,7 +41,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         <div className="admin-top no-print">
           <div className="small muted">{user.name} — منسق{!user.totpEnabled && <> · <Link href="/coordinator/security">فعّل التحقق الثنائي</Link></>}</div>
           <div className="row">
-            {pay.isTestMode && <span className="badge badge-warning">الدفع في وضع تجريبي</span>}
+            {online && pay.isTestMode && <span className="badge badge-warning">الدفع في وضع تجريبي</span>}
             <Link href="/" className="btn btn-secondary btn-sm" target="_blank">عرض الموقع</Link>
             <form action={logoutAction}><button className="btn btn-secondary btn-sm">خروج</button></form>
           </div>

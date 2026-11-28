@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -21,7 +22,7 @@ export async function changeStatusAction(_: ActionResult, fd: FormData): Promise
   const user = await requireUser("bookings.manage");
   const p = statusSchema.safeParse({ id: fd.get("id"), to: fd.get("to"), note: fd.get("note") ?? "" });
   if (!p.success) return { error: "بيانات غير صالحة" };
-  const b = await db.selectFrom("bookings").select(["id", "status", "reference"]).where("id", "=", p.data.id).executeTakeFirst();
+  const b = await db.selectFrom("bookings").select(["id", "status", "reference", "day", "slot_start"]).where("id", "=", p.data.id).executeTakeFirst();
   if (!b) return { error: "الحجز غير موجود" };
   if (!MANUAL_TRANSITIONS[b.status].includes(p.data.to)) return { error: `لا يمكن الانتقال من «${BOOKING_STATUS_AR[b.status]}» إلى «${BOOKING_STATUS_AR[p.data.to]}»` };
   if (p.data.to === "cancelled" && !p.data.note) return { error: "يجب كتابة سبب الإلغاء" };
@@ -35,9 +36,16 @@ export async function changeStatusAction(_: ActionResult, fd: FormData): Promise
     throw e;
   }
   await logBookingEvent(db, { bookingId: b.id, type: "status_changed", from: b.status, to: p.data.to, actor: { type: "user", id: user.id, name: user.name }, note: p.data.note || null });
+  // عند الإلغاء: يُفتح الموعد للعملاء مباشرة، إلا إن اختار المنسق إبقاءه مغلقًا ليفتحه لاحقًا بزر.
+  let keptClosed = false;
+  if (p.data.to === "cancelled" && fd.get("reopenSlot") !== "1") {
+    await db.insertInto("closures").values({ kind: "slot", day: b.day, slot_start: b.slot_start, reason: `موعد حجز ملغى (${b.reference}) — بانتظار فتحه`, created_by: user.id }).execute();
+    keptClosed = true;
+  }
   await audit(user, "booking.status", b.reference, { from: b.status, to: p.data.to });
   revalidatePath(`/coordinator/bookings/${b.id}`);
-  return { ok: `تم تغيير الحالة إلى «${BOOKING_STATUS_AR[p.data.to]}». ${p.data.to === "cancelled" ? "لاحظ: الإلغاء لا يُنفذ استردادًا تلقائيًا." : ""}` };
+  if (p.data.to === "cancelled") redirect(`/coordinator/bookings/${b.id}?notice=${keptClosed ? "cancelled_closed" : "cancelled_open"}`);
+  return { ok: `تم تغيير الحالة إلى «${BOOKING_STATUS_AR[p.data.to]}».` };
 }
 
 export async function resolveReviewAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -73,7 +81,7 @@ export async function anonymizeAction(_: ActionResult, fd: FormData): Promise<Ac
   if (["pending_payment", "confirmed", "reschedule_requested", "refund_requested"].includes(b.status) && b.slot_end > new Date()) {
     return { error: "لا يمكن حذف بيانات حجز نشط قادم. ألغِه أولًا." };
   }
-  await db.updateTable("bookings").set({ customer_name: "—", customer_phone: "—", anonymized_at: new Date() }).where("id", "=", id).execute();
+  await db.updateTable("bookings").set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, anonymized_at: new Date() }).where("id", "=", id).execute();
   await db.updateTable("notifications").set({ body: "[محذوف]" }).where("booking_id", "=", id).execute();
   await logBookingEvent(db, { bookingId: id, type: "anonymized", actor: { type: "user", id: user.id, name: user.name }, note: "حُذفت بيانات العميل الشخصية، وبقيت السجلات المالية" });
   await audit(user, "privacy.anonymize", b.reference);

@@ -7,13 +7,15 @@ import { syncPayment } from "@/lib/payments/sync";
 import { mockProvider, signMock } from "@/lib/payments/mock";
 import { addDays, riyadhDay, weekday } from "@/lib/time";
 import { DEFAULT_CONTENT } from "@/lib/content-defaults";
+import { markBookingPaid, markBookingUnpaid, ManualPaymentError } from "@/lib/booking/manual-payment";
+import { decrypt } from "@/lib/crypto";
 
 function nextWorkday(offset = 2) {
   let d = addDays(riyadhDay(), offset);
   while (![0, 1, 2, 3].includes(weekday(d))) d = addDays(d, 1);
   return d;
 }
-const base = { name: "عميل اختبار", phone: "966500000001", policyVersion: DEFAULT_CONTENT.policyVersion };
+const base = { name: "عميل اختبار تجريبي", phone: "966500000001", policyVersion: DEFAULT_CONTENT.policyVersion, age: 30, nationalId: "1000000001" };
 
 beforeAll(async () => { await setupTestDb(); });
 afterAll(async () => { await closeDb(); });
@@ -23,6 +25,7 @@ async function openDay(day: string) { await getDb().insertInto("open_days").valu
 async function firstSlot(day: string) { return (await getDaySlots(day)).slots.find((s) => s.state === "available")!; }
 
 describe("الحجز", () => {
+  beforeEach(setOnline);
   it("يرفض يومًا لم يفتحه المدير", async () => {
     const day = nextWorkday();
     await expect(createBooking({ ...base, day, slotStart: new Date().toISOString() })).rejects.toMatchObject({ code: "day_closed" });
@@ -39,7 +42,7 @@ describe("الحجز", () => {
     const day = nextWorkday();
     await openDay(day);
     const slot = await firstSlot(day);
-    const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => createBooking({ ...base, phone: `96650000010${i}`, day, slotStart: slot.start })));
+    const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => createBooking({ ...base, phone: `96650000010${i}`, nationalId: `100000010${i}`, day, slotStart: slot.start })));
     expect(results.filter((r) => r.status === "fulfilled").length).toBe(1);
     const rows = await getDb().selectFrom("bookings").selectAll().where("slot_start", "=", new Date(slot.start)).where("status", "=", "pending_payment").execute();
     expect(rows.length).toBe(1);
@@ -86,6 +89,7 @@ describe("الحجز", () => {
 });
 
 describe("رمضان بعد منتصف الليل", () => {
+  beforeEach(setOnline);
   it("حجز موعد 1:xx ليلًا يُنسب للمساء ويُمنع تكراره", async () => {
     const day = "2027-02-20";
     await openDay(day);
@@ -94,13 +98,19 @@ describe("رمضان بعد منتصف الليل", () => {
     expect(late).toBeTruthy();
     await createBooking({ ...base, day, slotStart: late.start });
     expect((await getDaySlots(day)).slots.find((s) => s.start === late.start)!.state).toBe("held");
-    await expect(createBooking({ ...base, phone: "966500000077", day, slotStart: late.start })).rejects.toMatchObject({ code: "slot_unavailable" });
+    await expect(createBooking({ ...base, phone: "966500000077", nationalId: "2000000077", day, slotStart: late.start })).rejects.toMatchObject({ code: "slot_unavailable" });
     const b = await getDb().selectFrom("bookings").select(["day", "period_key"]).executeTakeFirstOrThrow();
     expect(b).toEqual({ day, period_key: "ramadan" });
   });
 });
 
-describe("الدفع", () => {
+async function setOnline() {
+  await getDb().insertInto("settings").values({ key: "booking", value: JSON.stringify({ paymentMode: "online" }) })
+    .onConflict((oc) => oc.column("key").doUpdateSet({ value: JSON.stringify({ paymentMode: "online" }) })).execute();
+}
+
+describe("الدفع الإلكتروني (عند تفعيله)", () => {
+  beforeEach(setOnline);
   async function book() {
     const day = nextWorkday();
     await openDay(day);
@@ -148,7 +158,7 @@ describe("الدفع", () => {
     const { p, day, slot } = await book();
     await getDb().updateTable("bookings").set({ hold_expires_at: new Date(Date.now() - 1000) }).execute();
     await releaseExpiredHolds();
-    await createBooking({ ...base, phone: "966500000099", day, slotStart: slot.start });
+    await createBooking({ ...base, phone: "966500000099", nationalId: "2000000099", day, slotStart: slot.start });
     await getDb().updateTable("mock_provider_invoices").set({ status: "paid" }).where("id", "=", p.provider_ref).execute();
     expect(await syncPayment("mock", p.provider_ref, "webhook")).toBe("paid_late_needs_review");
     const first = await getDb().selectFrom("bookings").selectAll().where("id", "=", p.booking_id).executeTakeFirstOrThrow();
@@ -182,5 +192,71 @@ describe("الدفع", () => {
     const bad = await mockProvider.verifyWebhook({ headers: new Headers({ "x-mock-signature": "0".repeat(64) }), rawBody: body });
     expect(good.authentic).toBe(true);
     expect(bad.authentic).toBe(false);
+  });
+});
+
+describe("التحويل البنكي (الوضع الافتراضي)", () => {
+  async function bookManual(extra: Partial<typeof base> = {}) {
+    const day = nextWorkday();
+    await getDb().insertInto("open_days").values({ day }).onConflict((oc) => oc.column("day").doNothing()).execute();
+    const slot = await firstSlot(day);
+    const r = await createBooking({ ...base, ...extra, day, slotStart: slot.start });
+    const b = await getDb().selectFrom("bookings").selectAll().where("reference", "=", r.reference).executeTakeFirstOrThrow();
+    return { r, b, day, slot };
+  }
+
+  it("يُسجَّل الطلب بانتظار الدفع بمهلة 6 ساعات دون صفحة دفع ودون إلغاء آلي", async () => {
+    const { r, b } = await bookManual();
+    expect(r.checkoutUrl).toBeNull();
+    expect(r.statusUrl).toContain("/booking/status?ref=");
+    expect(b.status).toBe("pending_payment");
+    expect(b.hold_expires_at).toBeNull();
+    const hours = (b.payment_due_at!.getTime() - Date.now()) / 3600_000;
+    expect(hours).toBeGreaterThan(5.9); expect(hours).toBeLessThanOrEqual(6);
+    expect(await releaseExpiredHolds()).toBe(0);
+    const p = await getDb().selectFrom("payments").selectAll().executeTakeFirstOrThrow();
+    expect(p).toMatchObject({ provider: "bank_transfer", status: "pending" });
+  });
+
+  it("بيانات المريض: العمر محفوظ والهوية مشفّرة", async () => {
+    const { b } = await bookManual();
+    expect(b.patient_age).toBe(30);
+    expect(b.national_id_enc).not.toContain("1000000001");
+    expect(decrypt(b.national_id_enc!)).toBe("1000000001");
+    expect(b.national_id_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("«تم الدفع» يؤكد الحجز ويسجل رسالة التأكيد", async () => {
+    const { b } = await bookManual();
+    const r = await markBookingPaid(b.id, null, "TRX-123");
+    expect(r?.status).toBe("pending_setup"); // واتساب غير مفعّل: لا ادعاء إرسال
+    const after = await getDb().selectFrom("bookings").select(["status", "payment_status", "payment_due_at"]).where("id", "=", b.id).executeTakeFirstOrThrow();
+    expect(after).toMatchObject({ status: "confirmed", payment_status: "paid", payment_due_at: null });
+    const n = await getDb().selectFrom("notifications").selectAll().where("booking_id", "=", b.id).execute();
+    expect(n.map((x) => x.kind)).toEqual(["confirmation"]);
+    expect(n[0].body).toContain(b.reference);
+    expect(n[0].body).toContain("ربع ساعة");
+    await expect(markBookingPaid(b.id, null, null)).rejects.toBeInstanceOf(ManualPaymentError);
+  });
+
+  it("«لم يدفع» يلغي الموعد ويتيحه لغيره ويسجل رسالة الإلغاء", async () => {
+    const { b, day, slot } = await bookManual();
+    expect((await getDaySlots(day)).slots.find((s) => s.start === slot.start)!.state).toBe("held");
+    await markBookingUnpaid(b.id, null);
+    const after = await getDb().selectFrom("bookings").select(["status", "cancel_reason"]).where("id", "=", b.id).executeTakeFirstOrThrow();
+    expect(after).toEqual({ status: "cancelled", cancel_reason: "unpaid_deadline" });
+    expect((await getDaySlots(day)).slots.find((s) => s.start === slot.start)!.state).toBe("available");
+    const n = await getDb().selectFrom("notifications").select(["kind", "body"]).where("booking_id", "=", b.id).executeTakeFirstOrThrow();
+    expect(n.kind).toBe("cancellation");
+    expect(n.body).toContain("لعدم السداد");
+  });
+
+  it("حد الحجوزات النشطة لنفس رقم الهوية", async () => {
+    const day = nextWorkday();
+    await openDay(day);
+    const slots = (await getDaySlots(day)).slots.filter((s) => s.state === "available");
+    await createBooking({ ...base, day, slotStart: slots[0].start });
+    await createBooking({ ...base, day, slotStart: slots[1].start });
+    await expect(createBooking({ ...base, day, slotStart: slots[2].start })).rejects.toBeInstanceOf(BookingError);
   });
 });

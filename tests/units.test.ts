@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { base32Encode, totpAt, verifyTotp } from "@/lib/auth/totp";
 import { hashPassword, passwordProblems, verifyPassword } from "@/lib/auth/password";
-import { csvCell, normalizePhone } from "@/lib/validation";
+import { createBookingSchema, csvCell, normalizeNationalId, normalizePhone } from "@/lib/validation";
 import { renderTemplate } from "@/lib/notifications/templates";
 import { permissionsFor } from "@/lib/auth/permissions";
 
@@ -40,6 +40,25 @@ describe("التحقق من المدخلات", () => {
     expect(normalizePhone("00971501234567")).toBe("971501234567");
     expect(normalizePhone("12345")).toBeNull();
     expect(normalizePhone("0412345678")).toBeNull();
+  });
+  it("رقم الهوية/الإقامة: 10 أرقام ويبدأ بـ 1 أو 2", () => {
+    expect(normalizeNationalId("1012345678")).toBe("1012345678");
+    expect(normalizeNationalId("٢٠١٢٣٤٥٦٧٨")).toBe("2012345678");
+    expect(normalizeNationalId("3012345678")).toBeNull();
+    expect(normalizeNationalId("101234567")).toBeNull();
+    expect(normalizeNationalId("10123456789")).toBeNull();
+    expect(normalizeNationalId("10123456a8")).toBeNull();
+  });
+  it("كل حقول المريض إلزامية والاسم ثلاثي", () => {
+    const ok = { day: "2026-12-06", slotStart: "2026-12-06T13:50:00.000Z", name: "محمد عبدالله أحمد", phone: "0512345678", age: "35", nationalId: "1012345678", consent: true, policyVersion: "2" };
+    expect(createBookingSchema.safeParse(ok).success).toBe(true);
+    expect(createBookingSchema.safeParse({ ...ok, name: "محمد أحمد" }).success).toBe(false);
+    expect(createBookingSchema.safeParse({ ...ok, age: "" }).success).toBe(false);
+    expect(createBookingSchema.safeParse({ ...ok, age: "130" }).success).toBe(false);
+    expect(createBookingSchema.safeParse({ ...ok, nationalId: "" }).success).toBe(false);
+    expect(createBookingSchema.safeParse({ ...ok, nationalId: "5012345678" }).success).toBe(false);
+    const { age: _a, ...noAge } = ok; void _a;
+    expect(createBookingSchema.safeParse(noAge).success).toBe(false);
   });
   it("حماية CSV من حقن الصيغ", () => {
     expect(csvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");

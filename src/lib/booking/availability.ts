@@ -104,19 +104,27 @@ export async function getCalendar(opts: { now?: Date } = {}) {
   const ctx = await loadDayContext(yesterday, last);
 
   const days: { day: string; state: DayState; available: number }[] = [];
+  /** أقرب موعد متاح للعرض المباشر على العميل */
+  let nearest: { day: string; start: string; periodLabel: string } | null = null;
+  const consider = (day: string, r: Awaited<ReturnType<typeof getDaySlots>>) => {
+    if (nearest || r.activeCount >= r.dailyLimit) return;
+    const s = r.slots.find((x) => x.state === "available");
+    if (s) nearest = { day, start: s.start, periodLabel: r.schedule.periods.find((p) => p.key === s.periodKey)?.label ?? "" };
+  };
   if (ctx.openDays.has(yesterday) && !inVacation(yesterday, ctx.vacations)) {
     const y = await getDaySlots(yesterday, { cfg, now });
     const avail = y.activeCount >= y.dailyLimit ? 0 : y.slots.filter((s) => s.state === "available").length;
-    if (avail > 0) days.push({ day: yesterday, state: "open", available: avail });
+    if (avail > 0) { days.push({ day: yesterday, state: "open", available: avail }); consider(yesterday, y); }
   }
   for (let d = today; d <= last; d = addDays(d, 1)) {
     if (!ctx.openDays.has(d) || inVacation(d, ctx.vacations)) { days.push({ day: d, state: "vacation", available: 0 }); continue; }
-    const { slots, activeCount, dailyLimit } = await getDaySlots(d, { cfg, now });
-    const available = activeCount >= dailyLimit ? 0 : slots.filter((s) => s.state === "available").length;
-    const anyFuture = slots.some((s) => s.state !== "past");
+    const r = await getDaySlots(d, { cfg, now });
+    const available = r.activeCount >= r.dailyLimit ? 0 : r.slots.filter((s) => s.state === "available").length;
+    const anyFuture = r.slots.some((s) => s.state !== "past");
     days.push({ day: d, state: !anyFuture ? "past" : available > 0 ? "open" : "full", available });
+    consider(d, r);
   }
-  return { today, days };
+  return { today, days, nearest: nearest as { day: string; start: string; periodLabel: string } | null };
 }
 
 /** أول يوم عمل مفتوح فعليًا بعد تاريخ معيّن (لا يُخترع من الجدول الأسبوعي). */

@@ -229,3 +229,9 @@ details.card > summary { cursor: pointer; font-weight: 600; }
   .card, .table-wrap { border: 0; box-shadow: none; }
   table.data th { position: static; }
 }
+
+/* أقرب موعد متاح */
+.nearest { border: 2px solid var(--primary); background: var(--primary-soft); border-radius: var(--radius); padding: 18px; text-align: center; }
+.nearest-day { font-size: 1.25rem; font-weight: 700; margin-top: 4px; }
+.nearest-time { font-size: 1.6rem; font-weight: 800; color: var(--primary-strong); margin: 4px 0 14px; }
+.linklike { background: none; border: 0; padding: 0; color: var(--primary); text-decoration: underline; font: inherit; cursor: pointer; }

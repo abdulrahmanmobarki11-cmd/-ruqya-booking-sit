@@ -76,6 +76,13 @@ export interface BookingsTable {
   reminder_sent_at: TsNullable;
   anonymized_at: TsNullable;
   is_demo: Generated<boolean>;
+  patient_age: number | null;
+  /** رقم الهوية/الإقامة مشفّرًا (AES-256-GCM) */
+  national_id_enc: string | null;
+  /** بصمة HMAC لرقم الهوية للبحث دون فك التشفير */
+  national_id_hash: string | null;
+  /** مهلة السداد في وضع التحويل البنكي */
+  payment_due_at: TsNullable;
   created_at: Generated<Date>;
   confirmed_at: TsNullable;
   updated_at: Generated<Date>;
@@ -108,7 +115,7 @@ export interface CustomerRequestsTable {
   created_by: string | null; created_at: Generated<Date>;
 }
 export interface NotificationsTable {
-  id: Generated<string>; booking_id: string | null; kind: "confirmation" | "reminder" | "manual"; channel: Generated<string>;
+  id: Generated<string>; booking_id: string | null; kind: "confirmation" | "reminder" | "manual" | "cancellation" | "payment_request"; channel: Generated<string>;
   status: "sent" | "failed" | "pending_setup"; body: string; provider_message_id: string | null; error: string | null;
   created_at: Generated<Date>;
 }

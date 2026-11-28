@@ -65,7 +65,7 @@ export async function decideRequestAction(_: ActionResult, fd: FormData): Promis
   if (!note) return { error: "اكتب ملاحظة القرار" };
   const r = await db.selectFrom("customer_requests").innerJoin("bookings", "bookings.id", "customer_requests.booking_id")
     .select(["customer_requests.id", "customer_requests.type", "customer_requests.timing", "customer_requests.status as rstatus",
-      "bookings.id as bid", "bookings.status as bstatus", "bookings.slot_start", "bookings.reference"])
+      "bookings.id as bid", "bookings.status as bstatus", "bookings.slot_start", "bookings.reference", "bookings.day"])
     .where("customer_requests.id", "=", id).executeTakeFirst();
   if (!r || r.rstatus !== "pending") return { error: "الطلب غير موجود أو سبق البت فيه" };
   const exception = r.timing !== "on_time" && decision === "approved";
@@ -86,6 +86,9 @@ export async function decideRequestAction(_: ActionResult, fd: FormData): Promis
     } catch (e) {
       if ((e as { code?: string }).code === "23P01") return { error: "الموعد الجديد حُجز للتو. اختر موعدًا آخر." };
       throw e;
+    }
+    if (fd.get("reopenOldSlot") !== "1") {
+      await db.insertInto("closures").values({ kind: "slot", day: r.day, slot_start: r.slot_start, reason: `موعد سابق لحجز مؤجَّل (${r.reference}) — بانتظار فتحه`, created_by: user.id }).execute();
     }
     await logBookingEvent(db, { bookingId: r.bid, type: "rescheduled", from: r.bstatus, to: "confirmed", actor,
       note: `أُعيدت الجدولة من ${r.slot_start.toISOString()} إلى ${s.start}${exception ? " (استثناء لعذر)" : ""}`, data: { from: r.slot_start.toISOString(), to: s.start } });

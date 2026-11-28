@@ -13,6 +13,11 @@ export function bookingReference(): string {
   return `RQ-${out.slice(0, 4)}-${out.slice(4)}`;
 }
 
+/** بصمة ثابتة (HMAC) للبحث عن قيمة مشفّرة دون فك تشفيرها. */
+export function blindIndex(value: string): string {
+  return crypto.createHmac("sha256", encKey()).update(`nid:${value}`).digest("hex");
+}
+
 export function safeEqual(a: string, b: string) {
   const ab = Buffer.from(a), bb = Buffer.from(b);
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);

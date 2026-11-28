@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { db } from "@/lib/db";
-import { bookingReference, randomToken, sha256 } from "@/lib/crypto";
+import { blindIndex, bookingReference, encrypt, randomToken, sha256 } from "@/lib/crypto";
 import { appUrl } from "@/lib/env";
 import { getProvider } from "@/lib/payments";
 import { getSetting } from "@/lib/settings";
@@ -18,7 +18,16 @@ function isExclusionViolation(e: unknown) {
   return typeof e === "object" && e !== null && (e as { code?: string }).code === "23P01";
 }
 
-export interface CreateBookingInput { day: string; slotStart: string; name: string; phone: string; policyVersion: string }
+export interface CreateBookingInput {
+  day: string; slotStart: string; name: string; phone: string; policyVersion: string;
+  /** عمر المريض ورقم هويته/إقامته (يُخزَّن مشفّرًا) */
+  age: number; nationalId: string;
+}
+
+/** مزوّد «التحويل البنكي» اليدوي: لا بوابة، والتأكيد بقرار المنسق بعد التحقق من وصول المبلغ. */
+export const MANUAL_PROVIDER = "bank_transfer";
+/** حد الحجوزات النشطة القادمة لنفس رقم الهوية (منع إشغال مواعيد كثيرة). */
+const MAX_ACTIVE_PER_ID = 2;
 
 /**
  * ينشئ حجزًا مؤقتًا (بانتظار الدفع) ثم جلسة دفع لدى المزوّد.
@@ -41,9 +50,19 @@ export async function createBooking(input: CreateBookingInput) {
   const slot = slots.find((s) => new Date(s.start).getTime() === wanted);
   if (!slot || slot.state !== "available") throw new BookingError("slot_unavailable", "هذا الموعد لم يعد متاحًا، يرجى اختيار موعد آخر");
 
-  const provider = getProvider(); // يرمي خطأ إن كان المزوّد غير صالح لهذه البيئة
+  const manual = bookingCfg.paymentMode !== "online";
+  const provider = manual ? null : getProvider(); // يرمي خطأ إن كان المزوّد غير صالح لهذه البيئة
+  const nidHash = blindIndex(input.nationalId);
+  const activeForId = await db.selectFrom("bookings").select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("national_id_hash", "=", nidHash).where("status", "in", ["pending_payment", "confirmed", "reschedule_requested"])
+    .where("slot_start", ">", new Date()).executeTakeFirstOrThrow();
+  if (Number(activeForId.n) >= MAX_ACTIVE_PER_ID) {
+    throw new BookingError("invalid", "يوجد لهذا المريض حجوزات قائمة. للتعديل أو حجز إضافي تواصل مع المنسق عبر واتساب.");
+  }
   const token = randomToken(24);
   const holdExpires = new Date(Date.now() + bookingCfg.holdMinutes * 60000);
+  // المهلة 6 ساعات افتراضيًا، ولا تتجاوز وقت الموعد نفسه.
+  const paymentDue = new Date(Math.min(Date.now() + bookingCfg.manualPaymentHours * 3600_000, new Date(slot.start).getTime()));
   const scheduleCfg = await getSetting("schedule");
 
   let booking: { id: string; reference: string };
@@ -60,13 +79,16 @@ export async function createBooking(input: CreateBookingInput) {
         if (exists) continue;
         const row = await trx.insertInto("bookings").values({
           reference, access_token_hash: sha256(token), customer_name: input.name, customer_phone: input.phone,
+          patient_age: input.age, national_id_enc: encrypt(input.nationalId), national_id_hash: nidHash,
+          payment_due_at: manual ? paymentDue : null,
           day: input.day, slot_start: slot.start, slot_end: slot.end, period_key: slot.periodKey,
           price_halalas: bookingCfg.priceHalalas, status: "pending_payment", payment_status: "pending",
-          hold_expires_at: holdExpires, terms_version: input.policyVersion, consent_at: new Date(),
+          hold_expires_at: manual ? null : holdExpires, terms_version: input.policyVersion, consent_at: new Date(),
         }).returning(["id", "reference"]).executeTakeFirstOrThrow();
         await logBookingEvent(trx, {
           bookingId: row.id, type: "created", to: "pending_payment", actor: { type: "customer" },
-          note: `حجز مؤقت حتى ${holdExpires.toISOString()}`, data: { policyVersion: input.policyVersion },
+          note: manual ? `طلب حجز بانتظار التحويل البنكي حتى ${paymentDue.toISOString()}` : `حجز مؤقت حتى ${holdExpires.toISOString()}`,
+          data: { policyVersion: input.policyVersion, paymentMode: bookingCfg.paymentMode },
         });
         return row;
       }
@@ -78,6 +100,13 @@ export async function createBooking(input: CreateBookingInput) {
   }
 
   const returnUrl = `${appUrl()}/booking/status?ref=${encodeURIComponent(booking.reference)}&t=${encodeURIComponent(token)}`;
+  if (manual || !provider) {
+    await db.insertInto("payments").values({
+      booking_id: booking.id, provider: MANUAL_PROVIDER, provider_ref: `bt_${booking.reference}`,
+      amount_halalas: bookingCfg.priceHalalas, status: "pending", method: "تحويل بنكي",
+    }).execute();
+    return { reference: booking.reference, token, checkoutUrl: null, statusUrl: returnUrl, holdExpires: null, paymentDue };
+  }
   try {
     const checkout = await provider.createCheckout({
       bookingId: booking.id, reference: booking.reference, amountHalalas: bookingCfg.priceHalalas, currency: "SAR",
@@ -87,7 +116,7 @@ export async function createBooking(input: CreateBookingInput) {
       booking_id: booking.id, provider: provider.id, provider_ref: checkout.providerRef,
       amount_halalas: bookingCfg.priceHalalas, status: "pending", checkout_url: checkout.checkoutUrl,
     }).execute();
-    return { reference: booking.reference, token, checkoutUrl: checkout.checkoutUrl, holdExpires };
+    return { reference: booking.reference, token, checkoutUrl: checkout.checkoutUrl, statusUrl: returnUrl, holdExpires, paymentDue: null };
   } catch (e) {
     await db.updateTable("bookings")
       .set({ status: "cancelled", payment_status: "failed", cancel_reason: "payment_init_failed", updated_at: new Date() })

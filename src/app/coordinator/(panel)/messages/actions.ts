@@ -12,6 +12,8 @@ export async function saveTemplatesAction(_: ActionResult, fd: FormData): Promis
     confirmation: String(fd.get("confirmation") ?? "").slice(0, 1000),
     reminder: String(fd.get("reminder") ?? "").slice(0, 1000),
     customerWhatsapp: String(fd.get("customerWhatsapp") ?? "").slice(0, 500),
+    paymentRequest: String(fd.get("paymentRequest") ?? "").slice(0, 1500),
+    cancelledUnpaid: String(fd.get("cancelledUnpaid") ?? "").slice(0, 1000),
   };
   if (!t.confirmation.includes("{reference}")) return { error: "قالب التأكيد يجب أن يحتوي {reference}" };
   await saveSetting("templates", t, user.id);

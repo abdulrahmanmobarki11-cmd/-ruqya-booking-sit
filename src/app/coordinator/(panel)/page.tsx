@@ -27,10 +27,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <h1>الرئيسية</h1>
       <p className="muted">{formatDayAr(today)}</p>
 
-      {(pend.requests > 0 || pend.needsReview > 0 || openness.unopenedWorkdays.length > 0 || todaySum.warnings.length > 0) && (
+      {(pend.pendingPayment > 0 || pend.requests > 0 || pend.needsReview > 0 || openness.unopenedWorkdays.length > 0 || todaySum.warnings.length > 0) && (
         <section className="card" aria-labelledby="alerts">
           <h2 id="alerts">تنبيهات تحتاج انتباهك</h2>
           <ul>
+            {pend.pendingPayment > 0 && <li><Link href="/coordinator/pending">{pend.pendingPayment} حجز بانتظار الدفع{pend.overdueUnpaid > 0 && ` (منها ${pend.overdueUnpaid} انتهت مهلتها)`}</Link></li>}
             {pend.requests > 0 && <li><Link href="/coordinator/requests">{pend.requests} طلب تأجيل/استرداد بانتظار المراجعة</Link></li>}
             {pend.needsReview > 0 && <li><Link href="/coordinator/bookings?review=1">{pend.needsReview} حجز يحتاج مراجعة (تغيّر الجدول أو دفع متأخر)</Link></li>}
             {openness.unopenedWorkdays.length > 0 && (
@@ -50,7 +51,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="stat"><div className="v">{upcoming.reduce((s, u) => s + Number(u.n), 0)}</div><div className="k">حجوزات مؤكدة خلال 14 يومًا</div></div>
         {user.permissions.has("payments.view") && <div className="stat"><div className="v">{formatSar(month.paidTotalHalalas)}</div><div className="k">مدفوعات هذا الشهر</div></div>}
         <div className="stat"><div className="v">{pend.requests}</div><div className="k">طلبات بانتظار المراجعة</div></div>
-        <div className="stat"><div className="v">{pend.pendingPayment}</div><div className="k">حجوزات مؤقتة بانتظار الدفع</div></div>
+        <div className="stat"><div className="v">{pend.pendingPayment}</div><div className="k">بانتظار الدفع</div></div>
       </div>
 
       <div className="grid-2">

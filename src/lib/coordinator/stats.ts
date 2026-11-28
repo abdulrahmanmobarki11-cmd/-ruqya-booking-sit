@@ -74,13 +74,14 @@ export async function rangeStats(from: string, to: string) {
 }
 
 export async function pendingCounts() {
-  const [requests, review, pendingPay, refundPending] = await Promise.all([
+  const [requests, review, pendingPay, refundPending, overdue] = await Promise.all([
     db.selectFrom("customer_requests").select((eb) => eb.fn.countAll<string>().as("n")).where("status", "=", "pending").executeTakeFirstOrThrow(),
     db.selectFrom("bookings").select((eb) => eb.fn.countAll<string>().as("n")).where("needs_review", "=", true).executeTakeFirstOrThrow(),
     db.selectFrom("bookings").select((eb) => eb.fn.countAll<string>().as("n")).where("status", "=", "pending_payment").executeTakeFirstOrThrow(),
     db.selectFrom("payments").select((eb) => eb.fn.countAll<string>().as("n")).where("status", "=", "refund_pending").executeTakeFirstOrThrow(),
+    db.selectFrom("bookings").select((eb) => eb.fn.countAll<string>().as("n")).where("status", "=", "pending_payment").where("payment_due_at", "<", new Date()).executeTakeFirstOrThrow(),
   ]);
-  return { requests: Number(requests.n), needsReview: Number(review.n), pendingPayment: Number(pendingPay.n), refundPending: Number(refundPending.n) };
+  return { requests: Number(requests.n), needsReview: Number(review.n), pendingPayment: Number(pendingPay.n), refundPending: Number(refundPending.n), overdueUnpaid: Number(overdue.n) };
 }
 
 /** الأيام القادمة: مفتوحة أم لا، لتنبيه المنسق إن لم تُفتح أيام عمل. */

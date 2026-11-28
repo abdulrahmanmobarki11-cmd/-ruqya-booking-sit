@@ -30,9 +30,11 @@ export default async function Messages() {
       </div>
       <section className="card">
         <h2>القوالب</h2>
-        <p className="small muted">المتغيرات: {"{service} {reference} {date} {time} {amount} {contact}"}. عند تفعيل Cloud API يجب أن يطابق نص القالب المعتمد لدى Meta هذا النص، لأن Meta ترسل نصها المعتمد مع المتغيرات.</p>
+        <p className="small muted">المتغيرات: {"{name} {service} {reference} {date} {time} {amount} {contact} {attendance} {deadline} {bank} {link}"}. عند تفعيل Cloud API يجب أن يطابق نص القالب المعتمد لدى Meta هذا النص، لأن Meta ترسل نصها المعتمد مع المتغيرات.</p>
         <ActionForm action={saveTemplatesAction}>
           <TemplatePreview name="confirmation" label="رسالة تأكيد الحجز" initial={templates.confirmation} sample={{ ...SAMPLE_VARS }} />
+          <TemplatePreview name="paymentRequest" label="رسالة طلب الدفع (تحويل بنكي)" initial={templates.paymentRequest} sample={{ ...SAMPLE_VARS }} />
+          <TemplatePreview name="cancelledUnpaid" label="رسالة الإلغاء لعدم السداد" initial={templates.cancelledUnpaid} sample={{ ...SAMPLE_VARS }} />
           <TemplatePreview name="reminder" label="رسالة التذكير" initial={templates.reminder} sample={{ ...SAMPLE_VARS }} />
           <TemplatePreview name="customerWhatsapp" label="رسالة العميل الجاهزة للمنسق (زر واتساب)" initial={templates.customerWhatsapp} sample={{ ...SAMPLE_VARS }} />
           <SubmitButton>حفظ القوالب</SubmitButton>
@@ -42,7 +44,7 @@ export default async function Messages() {
         <h2>سجل الرسائل</h2>
         <div className="table-wrap"><table className="data"><thead><tr><th>الوقت</th><th>الحجز</th><th>النوع</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>
           {log.map((n) => <tr key={n.id}><td>{formatDateTimeAr(n.created_at)}</td><td>{n.bid ? <Link href={`/coordinator/bookings/${n.bid}`} dir="ltr">{n.reference}</Link> : "—"}</td>
-            <td>{n.kind === "confirmation" ? "تأكيد" : n.kind === "reminder" ? "تذكير" : "يدوية"}</td><td><span className={`badge ${ST[n.status][1]}`}>{ST[n.status][0]}</span></td><td className="wrap small">{n.error}</td></tr>)}
+            <td>{({ confirmation: "تأكيد", reminder: "تذكير", manual: "يدوية", cancellation: "إلغاء", payment_request: "طلب دفع" } as const)[n.kind]}</td><td><span className={`badge ${ST[n.status][1]}`}>{ST[n.status][0]}</span></td><td className="wrap small">{n.error}</td></tr>)}
           {log.length === 0 && <tr><td colSpan={5} className="muted">لا توجد رسائل.</td></tr>}
         </tbody></table></div>
       </section>

@@ -91,6 +91,8 @@ export function formatDayAr(day: string): string { return dayFmt.format(dayToUtc
 export function formatDayShortAr(day: string): string { return dayShortFmt.format(dayToUtcNoon(day)); }
 export function formatHijriAr(day: string): string { return hijriFmt.format(dayToUtcNoon(day)); }
 export function formatDateTimeAr(at: Date): string { return dateTimeFmt.format(at); }
+/** مثال: «السبت، 28 نوفمبر — 5:16 مساءً» (للعملاء والمهل). */
+export function formatWhenAr(at: Date): string { return `${formatDayShortAr(riyadhDay(at))} — ${formatTimeAr(at)}`; }
 
 /** رقم الشهر الهجري (تقويم أم القرى) — 9 = رمضان. */
 export function hijriMonth(day: string): number {

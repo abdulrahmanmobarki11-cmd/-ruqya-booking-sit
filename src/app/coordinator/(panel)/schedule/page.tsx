@@ -128,10 +128,17 @@ export default async function SchedulePage() {
         <ActionForm action={saveBookingSettingsAction}>
           <div className="filters">
             <div className="field"><label>سعر الجلسة (ريال)</label><input name="price" type="number" step="0.01" defaultValue={booking.priceHalalas / 100} /></div>
-            <div className="field"><label>مهلة الحجز المؤقت أثناء الدفع (دقيقة)</label><input name="holdMinutes" type="number" defaultValue={booking.holdMinutes} /></div>
+            <div className="field"><label>طريقة الدفع</label>
+              <select name="paymentMode" defaultValue={booking.paymentMode}>
+                <option value="manual_transfer">تحويل بنكي يتابعه المنسق</option>
+                <option value="online">بوابة دفع إلكترونية (بعد ربطها)</option>
+              </select></div>
+            <div className="field"><label>مهلة السداد بالتحويل (ساعة)</label><input name="manualPaymentHours" type="number" min={1} max={72} defaultValue={booking.manualPaymentHours} /></div>
+            <div className="field"><label>مهلة الحجز المؤقت للدفع الإلكتروني (دقيقة)</label><input name="holdMinutes" type="number" defaultValue={booking.holdMinutes} /></div>
             <div className="field"><label>أيام التقويم المعروضة للعميل</label><input name="calendarDays" type="number" defaultValue={booking.calendarDays} /></div>
             <div className="field"><label>التذكير قبل الموعد (ساعة)</label><input name="reminderHours" type="number" defaultValue={booking.reminderHoursBefore} /></div>
           </div>
+          <label className="checkbox"><input type="checkbox" name="autoCancelUnpaid" value="1" defaultChecked={booking.autoCancelUnpaid} /> إلغاء آلي للحجوزات غير المسددة بعد انتهاء المهلة (إن لم يُفعَّل: يقرر المنسق بنفسه)</label>
           <label className="checkbox"><input type="checkbox" name="confirmPrice" value="1" /> أؤكد تغيير السعر (مطلوب فقط عند تغييره)</label>
           <div className="field" style={{ marginTop: 10 }}><label>ملاحظة</label><input name="note" maxLength={200} /></div>
           <SubmitButton>حفظ</SubmitButton>
@@ -147,6 +154,8 @@ export default async function SchedulePage() {
             <div className="field"><label>رقم يظهر للعملاء (اختياري)</label><input name="displayPhone" defaultValue={contact.displayPhone} dir="ltr" /></div>
             <div className="field"><label>بريد التواصل (اختياري)</label><input name="email" type="email" defaultValue={contact.email} dir="ltr" /></div>
           </div>
+          <div className="field"><label htmlFor="bankDetails">بيانات التحويل البنكي (تظهر في رسالة طلب الدفع)</label>
+            <textarea id="bankDetails" name="bankDetails" defaultValue={contact.bankDetails} placeholder={"اسم المستفيد: …\nالبنك: مصرف الراجحي\nالآيبان: SA…"} style={{ minHeight: 90 }} /></div>
           <SubmitButton>حفظ</SubmitButton>
         </ActionForm>
       </section>

@@ -1,9 +1,25 @@
 import { z } from "zod";
 
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+/** يحوّل الأرقام العربية/الفارسية إلى لاتينية. */
+export function toLatinDigits(s: string): string {
+  return s.replace(/[٠-٩]/g, (c) => String(AR_DIGITS.indexOf(c))).replace(/[۰-۹]/g, (c) => String(FA_DIGITS.indexOf(c)));
+}
+
+/** رقم الهوية/الإقامة: 10 أرقام بالضبط، يبدأ بـ 1 (هوية وطنية) أو 2 (إقامة). */
+export function normalizeNationalId(input: string): string | null {
+  const s = toLatinDigits(input).replace(/\s/g, "");
+  return /^[12]\d{9}$/.test(s) ? s : null;
+}
+
+export function maskNationalId(id: string): string {
+  return id.length === 10 ? `${id[0]}•••••${id.slice(-4)}` : "•••";
+}
+
 /** يطبّع رقم الجوال إلى صيغة دولية بدون + (مثل 966512345678). يقبل الأرقام السعودية بصيغها الشائعة وأرقامًا دولية تبدأ بـ +. */
 export function normalizePhone(input: string): string | null {
-  const ar = "٠١٢٣٤٥٦٧٨٩";
-  let s = input.replace(/[٠-٩]/g, (c) => String(ar.indexOf(c))).replace(/[\s\-()]/g, "");
+  let s = toLatinDigits(input).replace(/[\s\-()]/g, "");
   if (s.startsWith("00")) s = "+" + s.slice(2);
   if (/^05\d{8}$/.test(s)) return "966" + s.slice(1);
   if (/^5\d{8}$/.test(s)) return "966" + s;
@@ -17,8 +33,10 @@ export function maskPhone(phone: string): string {
 }
 
 export const customerNameSchema = z.string().trim()
-  .min(2, "الاسم قصير جدًا").max(60, "الاسم طويل جدًا")
-  .regex(/^[\p{L}\p{M}\s.'-]+$/u, "الاسم يجب أن يحتوي على حروف فقط");
+  .max(80, "الاسم طويل جدًا")
+  .regex(/^[\p{L}\p{M}\s.'-]+$/u, "الاسم يجب أن يحتوي على حروف فقط")
+  .transform((v) => v.replace(/\s+/g, " "))
+  .refine((v) => v.split(" ").filter((w) => w.length >= 2).length >= 3, "يرجى كتابة الاسم الثلاثي للمريض");
 
 export const createBookingSchema = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -27,6 +45,16 @@ export const createBookingSchema = z.object({
   phone: z.string().max(20).transform((v, ctx) => {
     const n = normalizePhone(v);
     if (!n) { ctx.addIssue({ code: "custom", message: "رقم الجوال غير صحيح. مثال: 05XXXXXXXX" }); return z.NEVER; }
+    return n;
+  }),
+  age: z.union([z.number(), z.string()]).transform((v, ctx) => {
+    const n = Number(toLatinDigits(String(v)).trim());
+    if (!Number.isInteger(n) || n < 0 || n > 120 || String(v).trim() === "") { ctx.addIssue({ code: "custom", message: "يرجى إدخال عمر المريض بالسنوات" }); return z.NEVER; }
+    return n;
+  }),
+  nationalId: z.string().max(20).transform((v, ctx) => {
+    const n = normalizeNationalId(v);
+    if (!n) { ctx.addIssue({ code: "custom", message: "رقم الهوية أو الإقامة يجب أن يكون 10 أرقام ويبدأ بالرقم 1 أو 2" }); return z.NEVER; }
     return n;
   }),
   consent: z.literal(true, { message: "يجب الموافقة على السياسات قبل الدفع" }),

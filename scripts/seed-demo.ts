@@ -1,6 +1,7 @@
 import "./load-env";
 import crypto from "node:crypto";
 import { db, closeDb } from "../src/lib/db";
+import { blindIndex, encrypt } from "../src/lib/crypto";
 import { DEFAULT_SCHEDULE } from "../src/lib/schedule/defaults";
 import { generateDaySchedule } from "../src/lib/schedule/generate";
 import { addDays, riyadhDay, riyadhToDate, weekday } from "../src/lib/time";
@@ -26,7 +27,8 @@ async function main() {
       if (start < new Date()) continue;
       try {
         const b = await db.insertInto("bookings").values({
-          reference: ref, access_token_hash: crypto.randomBytes(16).toString("hex"), customer_name: `عميل تجريبي ${++n}`,
+          reference: ref, access_token_hash: crypto.randomBytes(16).toString("hex"), customer_name: `عميل تجريبي ${++n} اختبار`,
+          patient_age: 20 + n, national_id_enc: encrypt(`10000000${String(n).padStart(2, "0")}`), national_id_hash: blindIndex(`10000000${String(n).padStart(2, "0")}`),
           customer_phone: `9665000000${String(n).padStart(2, "0")}`, day, slot_start: start, slot_end: end, period_key: s.periodKey,
           price_halalas: 15000, status: j === 1 ? "reschedule_requested" : "confirmed", payment_status: "paid", terms_version: "1",
           consent_at: new Date(), confirmed_at: new Date(), is_demo: true,

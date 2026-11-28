@@ -2,8 +2,9 @@ import { Migrator, type Migration, type MigrationProvider } from "kysely/migrati
 import { getDb } from "./index";
 import * as m001 from "./migrations/001_initial";
 import * as m002 from "./migrations/002_coordinator_only";
+import * as m003 from "./migrations/003_manual_payment_patient";
 
-const migrations: Record<string, Migration> = { "001_initial": m001, "002_coordinator_only": m002 };
+const migrations: Record<string, Migration> = { "001_initial": m001, "002_coordinator_only": m002, "003_manual_payment_patient": m003 };
 
 class StaticProvider implements MigrationProvider {
   async getMigrations() { return migrations; }

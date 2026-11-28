@@ -9,6 +9,7 @@ export async function setupTestDb() {
   process.env.PAYMENT_PROVIDER = "mock";
   process.env.MOCK_WEBHOOK_SECRET = "test-secret";
   process.env.APP_URL = "http://localhost:3999";
+  process.env.APP_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
   await migrateToLatest();
 }
 

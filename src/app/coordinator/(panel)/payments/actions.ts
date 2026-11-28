@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import { logBookingEvent } from "@/lib/booking/events";
 import { getProvider } from "@/lib/payments";
 import { syncPayment } from "@/lib/payments/sync";
+import { MANUAL_PROVIDER } from "@/lib/booking/service";
 import type { ActionResult } from "@/components/ActionForm";
 
 /**
@@ -32,6 +33,23 @@ export async function refundAction(_: ActionResult, fd: FormData): Promise<Actio
   if (!["paid", "partially_refunded"].includes(p.status)) return { error: "لا يمكن الاسترداد لعملية بهذه الحالة" };
   const remaining = p.amount_halalas - p.refunded_halalas;
   if (amount > remaining) return { error: `المبلغ يتجاوز المتبقي القابل للاسترداد (${remaining / 100} ريال)` };
+  if (p.provider === MANUAL_PROVIDER) {
+    // تحويل بنكي: يُنفَّذ الاسترداد خارج النظام (تحويل من الحساب)، ويُسجَّل هنا بمرجعه.
+    if (!note) return { error: "اكتب مرجع تحويل الاسترداد في خانة الملاحظة" };
+    const refunded = p.refunded_halalas + amount;
+    const status = refunded >= p.amount_halalas ? "refunded" : "partially_refunded";
+    await db.insertInto("refunds").values({ payment_id: p.id, amount_halalas: amount, status: "succeeded", executed_by: user.id, note, provider_refund_id: "manual" }).execute();
+    await db.updateTable("payments").set({ status, refunded_halalas: refunded, updated_at: new Date() }).where("id", "=", p.id).execute();
+    await db.updateTable("bookings").set({ payment_status: status }).where("id", "=", p.bid).execute();
+    await logBookingEvent(db, { bookingId: p.bid, type: "manual_refund_recorded", actor: { type: "user", id: user.id, name: user.name }, note: `استرداد ${amount / 100} ريال بتحويل بنكي — ${note}` });
+    if (status === "refunded" && ["refund_requested", "confirmed", "reschedule_requested"].includes(p.bstatus)) {
+      await db.updateTable("bookings").set({ status: "cancelled", cancel_reason: "refunded", updated_at: new Date() }).where("id", "=", p.bid).execute();
+      await logBookingEvent(db, { bookingId: p.bid, type: "cancelled_after_refund", from: p.bstatus, to: "cancelled", actor: { type: "system" }, note: "أُلغي الحجز بعد الاسترداد الكامل وأُتيح الموعد" });
+    }
+    await audit(user, "refund.manual_record", p.reference, { amount });
+    revalidatePath("/coordinator/payments");
+    redirect(`/coordinator/payments?q=${encodeURIComponent(p.reference)}&notice=refund_done`);
+  }
   const provider = getProvider(p.provider);
   if (amount < remaining && !provider.supportsPartialRefund) return { error: "المزوّد لا يدعم الاسترداد الجزئي" };
 
@@ -75,6 +93,7 @@ export async function reconcileAction(_: ActionResult, fd: FormData): Promise<Ac
   const id = String(fd.get("paymentId") ?? "");
   const p = await db.selectFrom("payments").select(["provider", "provider_ref"]).where("id", "=", id).executeTakeFirst();
   if (!p) return { error: "غير موجود" };
+  if (p.provider === MANUAL_PROVIDER) return { error: "التحويل البنكي لا يُطابَق آليًا؛ يؤكده المنسق من صفحة «بانتظار الدفع»." };
   try {
     const outcome = await syncPayment(p.provider, p.provider_ref, "admin");
     await audit(user, "payment.reconcile", p.provider_ref, { outcome });

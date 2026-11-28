@@ -7,6 +7,8 @@ import { notifyBooking } from "@/lib/notifications/notify";
 import { syncPayment } from "@/lib/payments/sync";
 import { cleanupRateLimits } from "@/lib/ratelimit";
 import { getSetting } from "@/lib/settings";
+import { markBookingUnpaid } from "@/lib/booking/manual-payment";
+import { MANUAL_PROVIDER } from "@/lib/booking/service";
 
 /** المهام الدورية — تُشغَّل عبر /api/cron/tick من جدولة خارجية (كل 5 دقائق مثلًا). */
 export async function runTick() {
@@ -14,13 +16,23 @@ export async function runTick() {
   // مطابقة الدفعات المعلقة مع المزوّد قبل تحرير المواعيد (في حال تأخر الإشعار)
   const pending = await db.selectFrom("payments").innerJoin("bookings", "bookings.id", "payments.booking_id")
     .select(["payments.provider", "payments.provider_ref"])
-    .where("payments.status", "=", "pending").where("bookings.status", "=", "pending_payment").limit(50).execute();
+    .where("payments.status", "=", "pending").where("bookings.status", "=", "pending_payment")
+    .where("payments.provider", "!=", MANUAL_PROVIDER).limit(50).execute();
   let reconciled = 0;
   for (const p of pending) { try { await syncPayment(p.provider, p.provider_ref, "reconcile"); reconciled++; } catch { /* تجاهل */ } }
   report.reconciled = reconciled;
   report.expiredHolds = await releaseExpiredHolds();
 
-  const booking = await getSetting("booking");
+  // التحويل البنكي: لا إلغاء آلي إلا إن فعّله المنسق صراحة
+  const bookingCfg = await getSetting("booking");
+  if (bookingCfg.autoCancelUnpaid) {
+    const overdue = await db.selectFrom("bookings").select("id")
+      .where("status", "=", "pending_payment").where("payment_due_at", "<", new Date()).limit(100).execute();
+    for (const o of overdue) { try { await markBookingUnpaid(o.id, null, "auto"); } catch { /* تغيّرت حالته */ } }
+    report.autoCancelledUnpaid = overdue.length;
+  }
+
+  const booking = bookingCfg;
   const due = await db.selectFrom("bookings").select("id")
     .where("status", "=", "confirmed").where("reminder_sent_at", "is", null).where("is_demo", "=", false)
     .where("slot_start", ">", new Date())
@@ -45,7 +57,7 @@ export async function runTick() {
   const privacy = await getSetting("privacy");
   if (privacy.anonymizeAfterDays > 0) {
     const res = await db.updateTable("bookings")
-      .set({ customer_name: "—", customer_phone: "—", anonymized_at: new Date() })
+      .set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, anonymized_at: new Date() })
       .where("anonymized_at", "is", null)
       .where("slot_end", "<", sql<Date>`now() - make_interval(days => ${privacy.anonymizeAfterDays})`)
       .where("status", "in", ["completed", "cancelled", "no_show"])

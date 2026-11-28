@@ -2,7 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { BookingStatus, PaymentStatus } from "@/lib/db/schema";
 import { addDays, riyadhDay, weekday } from "@/lib/time";
-import { normalizePhone } from "@/lib/validation";
+import { normalizeNationalId, normalizePhone } from "@/lib/validation";
+import { blindIndex } from "@/lib/crypto";
 
 export interface BookingFilters { q?: string; from?: string; to?: string; status?: string; payment?: string; review?: string; view?: string; date?: string }
 
@@ -23,7 +24,7 @@ export async function queryBookings(f: BookingFilters, limit = 500) {
   const { from, to } = resolveRange(f);
   let q = db.selectFrom("bookings").select([
     "id", "reference", "customer_name", "customer_phone", "day", "slot_start", "period_key", "status", "payment_status",
-    "price_halalas", "needs_review", "created_at",
+    "price_halalas", "needs_review", "created_at", "patient_age", "national_id_enc",
   ]);
   if (from) q = q.where("day", ">=", from);
   if (to) q = q.where("day", "<=", to);
@@ -31,7 +32,10 @@ export async function queryBookings(f: BookingFilters, limit = 500) {
   if (f.payment) q = q.where("payment_status", "=", f.payment as PaymentStatus);
   if (f.review === "1") q = q.where("needs_review", "=", true);
   const term = f.q?.trim();
-  if (term) {
+  const nid = term ? normalizeNationalId(term) : null;
+  if (nid) {
+    q = q.where("national_id_hash", "=", blindIndex(nid));
+  } else if (term) {
     const phone = normalizePhone(term);
     q = q.where((eb) => eb.or([
       eb("reference", "ilike", `%${term.replace(/[%_]/g, "")}%`),
