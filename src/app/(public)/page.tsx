@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Announcements } from "@/components/Announcements";
 import { Prose } from "@/components/Prose";
 import { MapButton } from "@/components/MapButton";
+import { SupportHours } from "@/components/SupportHours";
 import { getCalendar } from "@/lib/booking/availability";
 import { getPublicContent } from "@/lib/content";
 import { contentFor } from "@/lib/i18n/content";
@@ -15,8 +16,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const lang = await getLang();
   const d = t(lang);
   const { content: raw, isPreview } = await getPublicContent(sp.preview);
-  const content = contentFor(raw, lang);
   const [booking, { nearest }, contact] = await Promise.all([getSetting("booking"), getCalendar(), getSetting("contact")]);
+  const content = contentFor(raw, lang, fmtSar(booking.priceHalalas, lang));
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
       {isPreview && <div className="alert alert-info">{d.previewNote}</div>}
@@ -42,6 +43,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </>
         )}
       </section>
+      {content.aboutSheikh && (
+        <section className="card" aria-labelledby="about">
+          <h2 id="about">{d.aboutTitle}</h2>
+          <Prose text={content.aboutSheikh} />
+        </section>
+      )}
+      {content.ruqyahMethod && (
+        <section className="card" aria-labelledby="method">
+          <h2 id="method">{d.methodTitle}</h2>
+          <Prose text={content.ruqyahMethod} />
+        </section>
+      )}
+      {content.sessionInfo && (
+        <section className="card session-info" aria-labelledby="session">
+          <h2 id="session">{d.sessionTitle}</h2>
+          <Prose text={content.sessionInfo} />
+          <Link href={isPreview ? "/service?preview=draft" : "/service"}>{d.sessionMore}</Link>
+        </section>
+      )}
       {content.attendanceNotes && (
         <section className="card">
           <h2>{d.attendance}</h2>
@@ -57,6 +77,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             : <>قبل الحجز يُرجى قراءة <Link href="/policy">سياسة الحجز والتأجيل والاسترداد</Link> و<Link href="/privacy">سياسة الخصوصية</Link>.</>}
         </p>
       </section>
+      <SupportHours contact={contact} lang={lang} />
     </div>
   );
 }

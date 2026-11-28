@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import { daySummary, pendingCounts, rangeStats, upcomingOpenness } from "@/lib/coordinator/stats";
 import { BOOKING_STATUS_AR } from "@/lib/booking/statuses";
+import { getSetting } from "@/lib/settings";
 import { addDays, formatDayAr, formatDayShortAr, formatSar, formatTimeAr, riyadhDay } from "@/lib/time";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -18,6 +19,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     ? await db.selectFrom("bookings").select(["id", "reference", "customer_name", "slot_start", "status", "payment_status"])
         .where("day", "=", today).where("status", "!=", "cancelled").orderBy("slot_start").execute()
     : [];
+  const contact = await getSetting("contact");
   await ensureWeeklyNotices(); // ملخص المواقيت الأسبوعي حتى لو لم تعمل المهام الدورية
   const unreadNotices = await db.selectFrom("schedule_notices").select(["id", "summary", "has_changes"]).where("read_at", "is", null).orderBy("week_start").execute();
   const upcoming = await db.selectFrom("bookings").select(["day", (eb) => eb.fn.countAll<string>().as("n")])
@@ -30,6 +32,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <h1>الرئيسية</h1>
       <p className="muted">{formatDayAr(today)}</p>
 
+      {!contact.coordinatorWhatsapp && (
+        <div className="alert alert-warning" role="alert">
+          <strong>رقم واتساب خدمة العملاء غير مضبوط.</strong> لا يظهر للعملاء زر التواصل عبر واتساب حتى تضيفه من{" "}
+          <Link href="/coordinator/schedule">إعدادات الجدول والسعر ← بيانات التواصل</Link>.
+        </div>
+      )}
       {unreadNotices.length > 0 && (
         <section className="alert alert-pref">
           <strong>تحديث مواقيت الأسبوع ({unreadNotices.length})</strong>

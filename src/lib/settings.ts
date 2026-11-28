@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { DEFAULT_SCHEDULE } from "@/lib/schedule/defaults";
 import type { ScheduleConfig } from "@/lib/schedule/types";
 import { DEFAULT_CONTENT, type SiteContent } from "@/lib/content-defaults";
+import { DEFAULT_SUPPORT_HOURS, type SupportHoursRule } from "@/lib/support-hours";
 
 export interface BookingSettings {
   /**
@@ -33,6 +34,8 @@ export interface ContactSettings {
   bankDetails: string;
   /** رابط موقع الرقية على الخريطة — يظهر للعميل وفي رسائل التأكيد والتذكير */
   mapUrl: string;
+  /** ساعات خدمة العملاء على واتساب (للرد على الاستفسارات فقط — لا علاقة لها بجدول جلسات الرقية) */
+  supportHours: SupportHoursRule[];
 }
 export interface PrivacySettings {
   storeRequestAttachments: boolean;
@@ -51,7 +54,9 @@ export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer"
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
 export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "",
   // موقع الرقية كما زوّده صاحب الخدمة
-  mapUrl: "https://maps.app.goo.gl/wYWD5FYLKw3CpoxD6" };
+  mapUrl: "https://maps.app.goo.gl/wYWD5FYLKw3CpoxD6",
+  // ساعات الرد على واتساب كما حددها صاحب الخدمة: الأحد–الأربعاء 5–11 م، السبت 5–10 م
+  supportHours: DEFAULT_SUPPORT_HOURS };
 export const DEFAULT_PRIVACY: PrivacySettings = { storeRequestAttachments: false, attachmentRetentionDays: 30, anonymizeAfterDays: 0 };
 export const DEFAULT_AI: AiSettings = { enabled: false, monthlyBudgetUsd: null };
 export const DEFAULT_TEMPLATES: MessageTemplates = {

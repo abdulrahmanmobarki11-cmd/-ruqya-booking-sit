@@ -4,6 +4,7 @@ import { getSetting } from "@/lib/settings";
 import { generateDaySchedule } from "@/lib/schedule/generate";
 import type { ScheduleConfig } from "@/lib/schedule/types";
 import { addDays, riyadhDay, riyadhToDate } from "@/lib/time";
+import { isNonBookingDay } from "@/lib/support-hours";
 import { SLOT_OCCUPYING } from "./statuses";
 
 export type DayState = "open" | "full" | "vacation" | "past";
@@ -45,7 +46,8 @@ async function loadDayContext(from: string, to: string): Promise<DayContext> {
     db.selectFrom("open_days").select("day").where("day", ">=", from).where("day", "<=", to).execute(),
     db.selectFrom("vacations").select(["start_date", "end_date"]).where("end_date", ">=", from).where("start_date", "<=", to).execute(),
   ]);
-  return { openDays: new Set(open.map((o) => o.day)), vacations: vac };
+  // السبت لاستفسارات واتساب فقط: لا يُعرض ولا يُحجز حتى لو فُتح سابقًا (الحجوزات القائمة لا تتغير).
+  return { openDays: new Set(open.map((o) => o.day).filter((d) => !isNonBookingDay(d))), vacations: vac };
 }
 
 function inVacation(day: string, vacations: DayContext["vacations"]) {

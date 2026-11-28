@@ -1,4 +1,5 @@
 import { formatHHMM, parseHHMM } from "@/lib/time";
+import { NON_BOOKING_WEEKDAYS } from "@/lib/support-hours";
 import { isRamadanNightByCalendar, prayerTimesFor } from "./prayer";
 import { PRAYER_LABELS, type Anchor, type DaySchedule, type GeneratedSlot, type Interval, type PeriodConfig, type ScheduleConfig } from "./types";
 
@@ -106,6 +107,7 @@ export function validateScheduleConfig(cfg: ScheduleConfig): string[] {
   if (!Number.isInteger(cfg.slotMinutes) || cfg.slotMinutes < 5 || cfg.slotMinutes > 120) errs.push("مدة الجلسة يجب أن تكون بين 5 و120 دقيقة.");
   if (!Number.isInteger(cfg.dailyLimit) || cfg.dailyLimit < 1 || cfg.dailyLimit > 200) errs.push("الحد اليومي غير صالح.");
   if (!cfg.workWeekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) errs.push("أيام العمل غير صالحة.");
+  if (cfg.workWeekdays.some((d) => NON_BOOKING_WEEKDAYS.includes(d))) errs.push("يوم السبت مخصص لاستفسارات واتساب فقط، ولا يكون يوم عمل لحجوزات الرقية.");
   if (cfg.periods.length === 0) errs.push("يجب تعريف فترة واحدة على الأقل.");
   const keys = new Set<string>();
   for (const p of cfg.periods) {

@@ -3,7 +3,8 @@ import { requireUser } from "@/lib/auth/session";
 import { getSetting, listSettingVersions } from "@/lib/settings";
 import { PRAYER_LABELS, type Anchor, type PeriodConfig } from "@/lib/schedule/types";
 import { formatDateTimeAr, formatSar, WEEKDAYS_AR } from "@/lib/time";
-import { restoreVersionAction, saveBookingSettingsAction, saveContactAction, saveScheduleAction } from "./actions";
+import { describeSupportHours, NON_BOOKING_WEEKDAYS, SUPPORT_RULE_SLOTS } from "@/lib/support-hours";
+import { restoreVersionAction, saveBookingSettingsAction, saveContactAction, saveScheduleAction, saveSupportHoursAction } from "./actions";
 
 const EDGE_AR = { adhan: "وقت الأذان", blockStart: "بداية حجب الصلاة", blockEnd: "نهاية حجب الصلاة (بعد الصلاة)" };
 
@@ -72,7 +73,7 @@ export default async function SchedulePage() {
           </div>
           <h3>أيام وساعات العمل</h3>
           <div className="row" style={{ marginBottom: 12 }}>
-            {WEEKDAYS_AR.map((w, i) => <label key={w} className="checkbox"><input type="checkbox" name="weekday" value={i} defaultChecked={cfg.workWeekdays.includes(i)} /> {w}</label>)}
+            {WEEKDAYS_AR.map((w, i) => NON_BOOKING_WEEKDAYS.includes(i) ? null : <label key={w} className="checkbox"><input type="checkbox" name="weekday" value={i} defaultChecked={cfg.workWeekdays.includes(i)} /> {w}</label>)}
           </div>
           <div className="filters">
             <div className="field"><label>بداية العمل</label><input name="windowStart" defaultValue={cfg.windowStart} dir="ltr" /></div>
@@ -153,7 +154,7 @@ export default async function SchedulePage() {
         <h2>بيانات التواصل</h2>
         <ActionForm action={saveContactAction}>
           <div className="filters">
-            <div className="field"><label>رقم واتساب المنسق</label><input name="coordinatorWhatsapp" defaultValue={contact.coordinatorWhatsapp} dir="ltr" placeholder="05XXXXXXXX" /></div>
+            <div className="field"><label>رقم واتساب المنسق (لزر التواصل وخدمة العملاء)</label><input name="coordinatorWhatsapp" defaultValue={contact.coordinatorWhatsapp} dir="ltr" placeholder="05XXXXXXXX" /></div>
             <div className="field"><label>رقم يظهر للعملاء (اختياري)</label><input name="displayPhone" defaultValue={contact.displayPhone} dir="ltr" /></div>
             <div className="field"><label>بريد التواصل (اختياري)</label><input name="email" type="email" defaultValue={contact.email} dir="ltr" /></div>
           </div>
@@ -163,6 +164,31 @@ export default async function SchedulePage() {
             <textarea id="bankDetails" name="bankDetails" defaultValue={contact.bankDetails} placeholder={"اسم المستفيد: …\nالبنك: مصرف الراجحي\nالآيبان: SA…"} style={{ minHeight: 90 }} /></div>
           <SubmitButton>حفظ</SubmitButton>
         </ActionForm>
+      </section>
+
+      <section className="card" id="support-hours">
+        <h2>ساعات خدمة العملاء على واتساب</h2>
+        <p className="small muted">للرد على استفسارات العملاء فقط، وتظهر في الصفحة الرئيسية وصفحة التواصل. <strong>منفصلة عن جدول جلسات الرقية</strong>: تعديلها لا يفتح أيامًا ولا يغيّر المواعيد. يوم السبت لا يُفتح للحجوزات حتى لو أُضيف هنا للرد على الاستفسارات.</p>
+        <ActionForm action={saveSupportHoursAction}>
+          {Array.from({ length: SUPPORT_RULE_SLOTS }, (_, i) => {
+            const r = contact.supportHours?.[i];
+            return (
+              <fieldset key={i} className="card" style={{ marginBottom: 10 }}>
+                <legend>السطر {i + 1}{i > 0 && " (اختياري)"}</legend>
+                <div className="row">
+                  {WEEKDAYS_AR.map((w, wd) => <label key={w} className="checkbox"><input type="checkbox" name={`sh${i}_day`} value={wd} defaultChecked={r?.days.includes(wd)} /> {w}</label>)}
+                </div>
+                <div className="filters">
+                  <div className="field"><label htmlFor={`sh${i}_from`}>من</label><input id={`sh${i}_from`} name={`sh${i}_from`} type="time" defaultValue={r?.from ?? ""} dir="ltr" /></div>
+                  <div className="field"><label htmlFor={`sh${i}_to`}>إلى</label><input id={`sh${i}_to`} name={`sh${i}_to`} type="time" defaultValue={r?.to ?? ""} dir="ltr" /></div>
+                </div>
+              </fieldset>
+            );
+          })}
+          <p className="small muted">لحذف سطر: ألغِ اختيار أيامه وامسح وقتيه.</p>
+          <SubmitButton>حفظ ساعات خدمة العملاء</SubmitButton>
+        </ActionForm>
+        <p className="small" style={{ marginBottom: 0 }}>المعروض للعميل الآن: {describeSupportHours(contact.supportHours ?? [], "ar").join(" — ") || "لا شيء"}</p>
       </section>
 
       <section className="card">

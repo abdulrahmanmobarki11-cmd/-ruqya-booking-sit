@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import { setupTestDb, resetTables, closeDb } from "./setup-db";
 import { createBooking, BookingError } from "@/lib/booking/service";
-import { getDaySlots, releaseExpiredHolds } from "@/lib/booking/availability";
+import { getCalendar, getDaySlots, releaseExpiredHolds } from "@/lib/booking/availability";
 import { syncPayment } from "@/lib/payments/sync";
 import { mockProvider, signMock } from "@/lib/payments/mock";
 import { addDays, riyadhDay, weekday } from "@/lib/time";
@@ -31,6 +31,17 @@ describe("الحجز", () => {
   it("يرفض يومًا لم يفتحه المدير", async () => {
     const day = nextWorkday();
     await expect(createBooking({ ...base, day, slotStart: new Date().toISOString() })).rejects.toMatchObject({ code: "day_closed" });
+  });
+
+  it("السبت لا يُحجز ولا يُعرض حتى لو وُجد في الأيام المفتوحة", async () => {
+    let sat = addDays(riyadhDay(), 2);
+    while (weekday(sat) !== 6) sat = addDays(sat, 1);
+    await openDay(sat);
+    const { slots } = await getDaySlots(sat);
+    expect(slots.length).toBeGreaterThan(0);
+    await expect(createBooking({ ...base, day: sat, slotStart: slots[0].start })).rejects.toMatchObject({ code: "day_closed" });
+    const cal = await getCalendar();
+    expect(cal.days.find((x) => x.day === sat)?.state).not.toBe("open");
   });
 
   it("يرفض يومًا ضمن إجازة حتى لو كان مفتوحًا", async () => {
@@ -93,7 +104,7 @@ describe("الحجز", () => {
 describe("رمضان بعد منتصف الليل", () => {
   beforeEach(setOnline);
   it("حجز موعد 1:xx ليلًا يُنسب للمساء ويُمنع تكراره", async () => {
-    const day = "2027-02-20";
+    const day = "2027-02-21"; // أحد في رمضان (السبت لا يُفتح للحجز)
     await openDay(day);
     const { slots } = await getDaySlots(day);
     const late = slots.filter((s) => s.startMinutes > 24 * 60 && s.state === "available").at(-1)!;

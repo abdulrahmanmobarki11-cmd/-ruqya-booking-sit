@@ -20,6 +20,10 @@ export default async function ContentPage() {
         <ActionForm action={saveDraftAction}>
           <div className="field"><label htmlFor="serviceName">اسم الخدمة الظاهر</label><input id="serviceName" name="serviceName" defaultValue={draft.serviceName} /></div>
           <div className="field"><label htmlFor="intro">النص التعريفي</label><textarea id="intro" name="intro" defaultValue={draft.intro} /></div>
+          <div className="field"><label htmlFor="aboutSheikh">عن الشيخ علاء المباركي (الرئيسية وتفاصيل الخدمة)</label><div className="hint">بلا مؤهلات أو وعود بنتائج لم يقرّها صاحب الخدمة.</div><textarea id="aboutSheikh" name="aboutSheikh" defaultValue={draft.aboutSheikh} /></div>
+          <div className="field"><label htmlFor="ruqyahMethod">منهج الرقية الشرعية</label><textarea id="ruqyahMethod" name="ruqyahMethod" defaultValue={draft.ruqyahMethod} /></div>
+          <div className="field"><label htmlFor="sessionInfo">طبيعة الجلسة (من شروط الحجز)</label><div className="hint">تظهر في تفاصيل الخدمة، وأعلى سياسة الحجز، وقبل إرسال طلب الحجز والدفع. سطر لكل نقطة يبدأ بـ«- ». اكتب {"{price}"} ليظهر سعر الجلسة الحالي. تغييرها يرفع إصدار السياسة عند النشر.</div><textarea id="sessionInfo" name="sessionInfo" defaultValue={draft.sessionInfo} style={{ minHeight: 200 }} /></div>
+          <div className="field"><label htmlFor="faq">الأسئلة الشائعة</label><div className="hint">كل سؤال في سطر يبدأ بـ«## » ثم الجواب في السطر التالي. {"{price}"} = سعر الجلسة.</div><textarea id="faq" name="faq" defaultValue={draft.faq} style={{ minHeight: 260 }} /></div>
           <div className="field"><label htmlFor="howItWorks">طريقة الحجز</label><textarea id="howItWorks" name="howItWorks" defaultValue={draft.howItWorks} /></div>
           <div className="field"><label htmlFor="policy">سياسة الحجز والتأجيل والاسترداد</label><div className="hint">استخدم «## » للعناوين و«- » للقوائم.</div><textarea id="policy" name="policy" defaultValue={draft.policy} style={{ minHeight: 260 }} /></div>
           <div className="field"><label htmlFor="privacy">سياسة الخصوصية</label><textarea id="privacy" name="privacy" defaultValue={draft.privacy} style={{ minHeight: 220 }} /></div>
@@ -30,6 +34,10 @@ export default async function ContentPage() {
             <div dir="ltr" lang="en">
               <div className="field"><label htmlFor="serviceNameEn">Service name</label><input id="serviceNameEn" name="serviceNameEn" defaultValue={draft.serviceNameEn} /></div>
               <div className="field"><label htmlFor="introEn">Introduction</label><textarea id="introEn" name="introEn" defaultValue={draft.introEn} /></div>
+              <div className="field"><label htmlFor="aboutSheikhEn">About Sheikh Alaa Al-Mubaraki</label><textarea id="aboutSheikhEn" name="aboutSheikhEn" defaultValue={draft.aboutSheikhEn} /></div>
+              <div className="field"><label htmlFor="ruqyahMethodEn">Our Ruqyah method</label><textarea id="ruqyahMethodEn" name="ruqyahMethodEn" defaultValue={draft.ruqyahMethodEn} /></div>
+              <div className="field"><label htmlFor="sessionInfoEn">About the session (booking terms)</label><textarea id="sessionInfoEn" name="sessionInfoEn" defaultValue={draft.sessionInfoEn} style={{ minHeight: 200 }} /></div>
+              <div className="field"><label htmlFor="faqEn">FAQ</label><textarea id="faqEn" name="faqEn" defaultValue={draft.faqEn} style={{ minHeight: 260 }} /></div>
               <div className="field"><label htmlFor="howItWorksEn">How booking works</label><textarea id="howItWorksEn" name="howItWorksEn" defaultValue={draft.howItWorksEn} /></div>
               <div className="field"><label htmlFor="policyEn">Booking, rescheduling and refund policy</label><textarea id="policyEn" name="policyEn" defaultValue={draft.policyEn} style={{ minHeight: 240 }} /></div>
               <div className="field"><label htmlFor="privacyEn">Privacy policy</label><textarea id="privacyEn" name="privacyEn" defaultValue={draft.privacyEn} style={{ minHeight: 200 }} /></div>
@@ -42,8 +50,10 @@ export default async function ContentPage() {
       </section>
       <section className="card">
         <h2>المعاينة والنشر</h2>
+        <p className="small muted">للمعاينة بالإنجليزية: افتح المعاينة ثم بدّل اللغة من زر «English» أعلى الصفحة.</p>
         <div className="row">
           <a className="btn btn-secondary btn-sm" href="/?preview=draft" target="_blank">معاينة الرئيسية</a>
+          <a className="btn btn-secondary btn-sm" href="/service?preview=draft" target="_blank">معاينة تفاصيل الخدمة</a>
           <a className="btn btn-secondary btn-sm" href="/policy?preview=draft" target="_blank">معاينة السياسة</a>
           <a className="btn btn-secondary btn-sm" href="/privacy?preview=draft" target="_blank">معاينة الخصوصية</a>
           <a className="btn btn-secondary btn-sm" href="/contact?preview=draft" target="_blank">معاينة التواصل</a>

@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth/session";
 import { SLOT_OCCUPYING } from "@/lib/booking/statuses";
 import { isValidDay, riyadhDay } from "@/lib/time";
+import { isNonBookingDay } from "@/lib/support-hours";
 import type { ActionResult } from "@/components/ActionForm";
 
 export async function setDaysOpenAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -17,10 +18,14 @@ export async function setDaysOpenAction(_: ActionResult, fd: FormData): Promise<
   const today = riyadhDay();
   if (days.some((d) => d < today)) return { error: "لا يمكن تعديل أيام ماضية" };
   if (mode === "open") {
-    await db.insertInto("open_days").values(days.map((d) => ({ day: d, opened_by: user.id }))).onConflict((oc) => oc.column("day").doNothing()).execute();
-    await audit(user, "calendar.open_days", days.join(","));
+    // السبت مخصص لاستفسارات واتساب فقط، ولا يُفتح لحجوزات الرقية.
+    const saturdays = days.filter(isNonBookingDay);
+    const toOpen = days.filter((d) => !isNonBookingDay(d));
+    if (!toOpen.length) return { error: "يوم السبت مخصص لاستفسارات واتساب فقط، ولا يُفتح لحجوزات الرقية." };
+    await db.insertInto("open_days").values(toOpen.map((d) => ({ day: d, opened_by: user.id }))).onConflict((oc) => oc.column("day").doNothing()).execute();
+    await audit(user, "calendar.open_days", toOpen.join(","));
     revalidatePath("/coordinator/calendar");
-    return { ok: `فُتح ${days.length} يوم للحجز.` };
+    return { ok: `فُتح ${toOpen.length} يوم للحجز.${saturdays.length ? ` لم يُفتح ${saturdays.length} يوم سبت لأنه مخصص لاستفسارات واتساب فقط.` : ""}` };
   }
   const active = await db.selectFrom("bookings").select(["day", (eb) => eb.fn.countAll<string>().as("n")])
     .where("day", "in", days).where("status", "in", SLOT_OCCUPYING).groupBy("day").execute();

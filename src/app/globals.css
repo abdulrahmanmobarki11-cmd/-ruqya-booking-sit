@@ -265,3 +265,12 @@ details.card > summary { cursor: pointer; font-weight: 600; }
   text-decoration: none; color: var(--text); font-weight: 700; font-size: .92rem; background: var(--surface); }
 .lang-switch:hover { background: var(--surface-2); color: var(--text); }
 .header-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* الأسئلة الشائعة */
+.faq { display: grid; gap: 8px; }
+.faq-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 14px; }
+.faq-item > summary { cursor: pointer; font-weight: 600; padding: 12px 0; min-height: 44px; list-style-position: inside; }
+.faq-item[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.faq-item .prose p:last-child { margin-bottom: 12px; }
+.session-info ul { margin: 0; padding-inline-start: 1.2em; }
+.session-info li { margin-bottom: 4px; }

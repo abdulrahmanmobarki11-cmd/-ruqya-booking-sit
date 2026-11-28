@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isNonBookingDay } from "@/lib/support-hours";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
@@ -50,11 +51,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   const isWork = cfg.workWeekdays.includes(weekday(d));
                   const v = vac.find((x) => d >= x.start_date && d <= x.end_date);
                   const isOpen = openSet.has(d);
+                  const inquiryOnly = isNonBookingDay(d);
                   return (
                     <tr key={d}>
-                      <td><input type="checkbox" name="day" value={d} aria-label={`اختيار ${formatDayAr(d)}`} /></td>
+                      <td>{inquiryOnly ? "—" : <input type="checkbox" name="day" value={d} aria-label={`اختيار ${formatDayAr(d)}`} />}</td>
                       <td>{formatDayAr(d)}{!isWork && <span className="small muted"> (خارج أيام العمل المعتادة)</span>}</td>
-                      <td>{v ? <span className="badge badge-warning">إجازة: {v.title}</span> : isOpen ? <span className="badge badge-success">مفتوح</span> : <span className="badge">غير مفتوح</span>}</td>
+                      <td>{inquiryOnly ? <span className="badge">استفسارات واتساب فقط — لا حجوزات</span> : v ? <span className="badge badge-warning">إجازة: {v.title}</span> : isOpen ? <span className="badge badge-success">مفتوح</span> : <span className="badge">غير مفتوح</span>}</td>
                       <td>{countMap.get(d) ?? 0}</td>
                       <td><Link href={`/coordinator/calendar?date=${d}#preview`}>عرض</Link></td>
                     </tr>

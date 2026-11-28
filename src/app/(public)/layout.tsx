@@ -22,6 +22,7 @@ export default async function PublicLayout({ children }: { children: React.React
           <div className="header-tools">
             <nav className="nav" aria-label={d.navMain}>
               <Link href="/book">{d.navBook}</Link>
+              <Link href="/service">{d.navService}</Link>
               <Link href="/policy">{d.navPolicy}</Link>
               <Link href="/contact">{d.navContact}</Link>
             </nav>
@@ -35,10 +36,12 @@ export default async function PublicLayout({ children }: { children: React.React
           <nav aria-label={d.navMain}>
             <Link href="/">{d.footHome}</Link>
             <Link href="/book">{d.footBook}</Link>
+            <Link href="/service">{d.footService}</Link>
             <Link href="/policy">{d.footPolicy}</Link>
             <Link href="/privacy">{d.footPrivacy}</Link>
             <Link href="/contact">{d.footContact}</Link>
           </nav>
+          <div><Link href="/contact">{d.footWaOnly}</Link></div>
           <div>{d.footNote}</div>
         </div>
       </footer>

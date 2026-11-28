@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Prose } from "@/components/Prose";
 import { t } from "@/lib/i18n/dict";
 import { fmtMonthTitle, type Lang } from "@/lib/i18n/format";
 
@@ -36,7 +37,7 @@ function PrefIcon() {
 export function BookingWizard(props: {
   lang: Lang;
   days: DayInfo[]; generalNearest: NearestInfo | null; serviceName: string; priceLabel: string; policyVersion: string;
-  attendanceNotes: string; manualPayment: boolean; manualHours: number; holdMinutes: number;
+  attendanceNotes: string; sessionInfo: string; manualPayment: boolean; manualHours: number; holdMinutes: number;
 }) {
   const d = t(props.lang);
   const inPeriod = d.inPeriod;
@@ -327,12 +328,18 @@ export function BookingWizard(props: {
           ) : (
             <div className="alert alert-info" style={{ marginTop: 16 }}>{d.holdNotice(props.holdMinutes)}</div>
           )}
+          {props.sessionInfo && (
+            <div className="alert alert-info session-info" role="note" aria-labelledby="h-session">
+              <h3 id="h-session">{d.sessionBeforePay}</h3>
+              <Prose text={props.sessionInfo} />
+            </div>
+          )}
           {props.attendanceNotes && <div className="alert alert-info" style={{ whiteSpace: "pre-line" }}><strong>{d.attendance}</strong>{"\n"}{props.attendanceNotes}</div>}
           <div className="field">
             <label className="checkbox">
               <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setErrors({}); }}
                 aria-invalid={Boolean(errors.consent)} aria-describedby={errors.consent ? "consent-err" : undefined} />
-              <span>{d.consent[0]}<Link href="/policy" target="_blank">{d.consent[1]}</Link>{d.consent[2]}<Link href="/privacy" target="_blank">{d.consent[3]}</Link>{d.consent[4]}</span>
+              <span>{d.consent[0]}<Link href="/policy#session-terms" target="_blank">{d.consent[1]}</Link>{d.consent[2]}<Link href="/privacy" target="_blank">{d.consent[3]}</Link>{d.consent[4]}</span>
             </label>
             {errors.consent && <div className="error-text" id="consent-err">{errors.consent}</div>}
           </div>

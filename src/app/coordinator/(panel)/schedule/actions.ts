@@ -11,6 +11,7 @@ import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import type { Anchor, PrayerName, ScheduleConfig } from "@/lib/schedule/types";
 import { formatDayShortAr, riyadhDay } from "@/lib/time";
 import { normalizePhone } from "@/lib/validation";
+import { isValidRule, SUPPORT_RULE_SLOTS, type SupportHoursRule } from "@/lib/support-hours";
 import type { ActionResult } from "@/components/ActionForm";
 
 const num = (fd: FormData, k: string) => Number(fd.get(k));
@@ -122,7 +123,9 @@ export async function saveContactAction(_: ActionResult, fd: FormData): Promise<
   const map = str(fd, "mapUrl");
   if (map && !/^https:\/\/[^\s]+$/.test(map)) return { error: "رابط الموقع يجب أن يبدأ بـ https://" };
   if (wa && !normalized) return { error: "رقم واتساب المنسق غير صالح" };
+  const current = await getSetting("contact");
   await saveSetting("contact", {
+    ...current,
     coordinatorWhatsapp: normalized ?? "", displayPhone: str(fd, "displayPhone").slice(0, 30), email: str(fd, "email").slice(0, 120),
     bankDetails: String(fd.get("bankDetails") ?? "").trim().slice(0, 500),
     mapUrl: str(fd, "mapUrl").slice(0, 500),
@@ -130,6 +133,25 @@ export async function saveContactAction(_: ActionResult, fd: FormData): Promise<
   await audit(user, "settings.contact");
   revalidatePath("/coordinator/schedule");
   return { ok: "حُفظت بيانات التواصل." };
+}
+
+/** ساعات خدمة العملاء على واتساب — منفصلة عن جدول الحجوزات ولا تغيّره. */
+export async function saveSupportHoursAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule.manage");
+  const rules: SupportHoursRule[] = [];
+  for (let i = 0; i < SUPPORT_RULE_SLOTS; i++) {
+    const days = fd.getAll(`sh${i}_day`).map(Number);
+    const from = str(fd, `sh${i}_from`), to = str(fd, `sh${i}_to`);
+    if (!days.length && !from && !to) continue;
+    const r = { days, from, to };
+    if (!isValidRule(r)) return { error: `السطر ${i + 1}: اختر يومًا على الأقل، واكتب وقت بداية قبل وقت النهاية.` };
+    rules.push(r);
+  }
+  const current = await getSetting("contact");
+  await saveSetting("contact", { ...current, supportHours: rules }, user.id, "ساعات خدمة العملاء");
+  await audit(user, "settings.support_hours", null, { rules });
+  revalidatePath("/", "layout");
+  return { ok: rules.length ? "حُفظت ساعات خدمة العملاء. جدول جلسات الرقية لم يتغير." : "حُذفت ساعات خدمة العملاء؛ لن تظهر للعميل." };
 }
 
 const RESTORABLE: SettingsKey[] = ["schedule", "booking", "contact", "templates", "privacy", "ai"];

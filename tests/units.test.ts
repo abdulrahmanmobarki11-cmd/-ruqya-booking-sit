@@ -75,3 +75,51 @@ describe("الصلاحيات", () => {
     for (const p of ["refunds.execute", "security.manage", "bookings.manage", "users.manage", "schedule.manage", "content.publish"] as const) expect(c.has(p)).toBe(true);
   });
 });
+
+import { DEFAULT_SUPPORT_HOURS, describeSupportHours, inquiryOnlyNote, isNonBookingDay, isWithinSupportHours } from "@/lib/support-hours";
+import { DEFAULT_CONTENT } from "@/lib/content-defaults";
+import { contentFor } from "@/lib/i18n/content";
+import { DEFAULT_SCHEDULE } from "@/lib/schedule/defaults";
+import { validateScheduleConfig } from "@/lib/schedule/generate";
+
+describe("ساعات خدمة العملاء على واتساب", () => {
+  it("تعرض الأيام والأوقات باللغتين", () => {
+    expect(describeSupportHours(DEFAULT_SUPPORT_HOURS, "ar")).toEqual([
+      "الأحد إلى الأربعاء: من 5:00 مساءً إلى 11:00 مساءً",
+      "السبت: من 5:00 مساءً إلى 10:00 مساءً",
+    ]);
+    expect(describeSupportHours(DEFAULT_SUPPORT_HOURS, "en")).toEqual([
+      "Sunday to Wednesday: 5:00 PM to 11:00 PM",
+      "Saturday: 5:00 PM to 10:00 PM",
+    ]);
+  });
+  it("تحدد داخل/خارج ساعات الرد بتوقيت الرياض", () => {
+    // 2026-11-28 سبت؛ 2026-11-29 أحد؛ 2026-12-03 خميس (UTC+3)
+    expect(isWithinSupportHours(DEFAULT_SUPPORT_HOURS, new Date("2026-11-28T18:30:00Z"))).toBe(true); // السبت 9:30 م
+    expect(isWithinSupportHours(DEFAULT_SUPPORT_HOURS, new Date("2026-11-28T19:30:00Z"))).toBe(false); // السبت 10:30 م
+    expect(isWithinSupportHours(DEFAULT_SUPPORT_HOURS, new Date("2026-11-29T19:30:00Z"))).toBe(true); // الأحد 10:30 م
+    expect(isWithinSupportHours(DEFAULT_SUPPORT_HOURS, new Date("2026-11-29T13:59:00Z"))).toBe(false); // الأحد 4:59 م
+    expect(isWithinSupportHours(DEFAULT_SUPPORT_HOURS, new Date("2026-12-03T16:00:00Z"))).toBe(false); // الخميس
+  });
+  it("السبت للاستفسارات فقط وليس للحجوزات", () => {
+    expect(isNonBookingDay("2026-11-28")).toBe(true);
+    expect(isNonBookingDay("2026-11-29")).toBe(false);
+    expect(inquiryOnlyNote(DEFAULT_SUPPORT_HOURS, "ar")).toBe("يوم السبت مخصص لاستفسارات واتساب، وليس يومًا لحجوزات جلسات الرقية.");
+    expect(validateScheduleConfig({ ...DEFAULT_SCHEDULE, workWeekdays: [0, 1, 6] }).join(" ")).toContain("السبت");
+    expect(validateScheduleConfig(DEFAULT_SCHEDULE)).toEqual([]);
+  });
+});
+
+describe("محتوى الخدمة", () => {
+  it("النصوص كما زوّدها صاحب الخدمة، والسعر من الإعدادات", () => {
+    expect(DEFAULT_CONTENT.aboutSheikh).toBe("الشيخ علاء المباركي لديه خبرة تزيد على 33 عامًا في مجال الرقية الشرعية، ويقدّم جلسات قراءة فردية وخاصة.");
+    expect(DEFAULT_CONTENT.ruqyahMethod).toContain("ولا تشمل الجلسة الكي أو وصفات الطب الشعبي أو ممارسات علاجية أخرى.");
+    const ar = contentFor(DEFAULT_CONTENT, "ar", "150 ر.س");
+    expect(ar.sessionInfo).toContain("رسوم الجلسة 150 ر.س، وتشمل قراءة فردية مدتها 10 دقائق.");
+    expect(ar.sessionInfo).not.toContain("{price}");
+    expect(ar.faq).not.toContain("{price}");
+    const en = contentFor(DEFAULT_CONTENT, "en", "SAR 150");
+    expect(en.sessionInfo).toContain("no group reading");
+    expect(en.aboutSheikh).toContain("33 years");
+  });
+});

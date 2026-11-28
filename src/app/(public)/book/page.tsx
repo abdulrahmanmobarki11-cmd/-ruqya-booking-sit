@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookPage() {
   const lang = await getLang();
   const [{ days, nearest }, booking, raw, schedule] = await Promise.all([getCalendar(), getSetting("booking"), getSetting("content"), getSetting("schedule")]);
-  const content = contentFor(raw, lang);
+  const content = contentFor(raw, lang, fmtSar(booking.priceHalalas, lang));
   const pLabel = (key: string, ar: string) => periodLabel(key, schedule.periods.find((p) => p.key === key)?.label ?? ar, lang);
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
@@ -29,6 +29,7 @@ export default async function BookPage() {
         priceLabel={fmtSar(booking.priceHalalas, lang)}
         policyVersion={content.policyVersion}
         attendanceNotes={content.attendanceNotes}
+        sessionInfo={content.sessionInfo}
         manualPayment={booking.paymentMode !== "online"}
         manualHours={booking.manualPaymentHours}
         holdMinutes={booking.holdMinutes}

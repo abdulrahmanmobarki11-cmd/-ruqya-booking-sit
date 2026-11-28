@@ -16,6 +16,21 @@ export interface SiteContent {
   privacyEn: string;
   contactTextEn: string;
   attendanceNotesEn: string;
+  /** نبذة عن الشيخ — الصفحة الرئيسية وصفحة تفاصيل الخدمة */
+  aboutSheikh: string;
+  aboutSheikhEn: string;
+  /** منهج الرقية الشرعية */
+  ruqyahMethod: string;
+  ruqyahMethodEn: string;
+  /**
+   * طبيعة الجلسة (قائمة «- »). جزء من شروط الحجز: تظهر في صفحة تفاصيل الخدمة،
+   * وفي أعلى سياسة الحجز، وقبل إرسال طلب الحجز والدفع. {price} يُستبدل بسعر الجلسة الحالي.
+   */
+  sessionInfo: string;
+  sessionInfoEn: string;
+  /** الأسئلة الشائعة: «## السؤال» ثم الجواب. */
+  faq: string;
+  faqEn: string;
   /** يتغيّر عند نشر نسخة جديدة من السياسات؛ يُسجَّل مع موافقة العميل */
   policyVersion: string;
 }
@@ -101,5 +116,70 @@ export const DEFAULT_CONTENT: SiteContent = {
   ].join("\n"),
   contactTextEn: "For questions, rescheduling or refund requests, contact the coordinator on WhatsApp.",
   attendanceNotesEn: "• Please arrive 15 minutes before your appointment.\n• Please do not be more than 15 minutes late.",
-  policyVersion: "3",
+  aboutSheikh: "الشيخ علاء المباركي لديه خبرة تزيد على 33 عامًا في مجال الرقية الشرعية، ويقدّم جلسات قراءة فردية وخاصة.",
+  aboutSheikhEn: "Sheikh Alaa Al-Mubaraki has more than 33 years of experience in Ruqyah, and offers individual, private reading sessions.",
+  ruqyahMethod:
+    "تعتمد الرقية التي يقدمها الشيخ علاء المباركي على قراءة القرآن الكريم على المريض قراءةً فردية، وفق ما يلتزم به الشيخ في الرقية الشرعية. ولا تشمل الجلسة الكي أو وصفات الطب الشعبي أو ممارسات علاجية أخرى.",
+  ruqyahMethodEn:
+    "The Ruqyah offered by Sheikh Alaa Al-Mubaraki is based on reciting the Holy Quran over the patient individually, in line with the Sheikh's practice of Ruqyah. The session does not include cauterization (kayy), folk-medicine remedies or any other treatment practices.",
+  sessionInfo: [
+    "- الرقية فردية وخاصة، ولا توجد قراءة جماعية.",
+    "- كل موعد مخصص لمريض واحد فقط.",
+    "- رسوم الجلسة {price}، وتشمل قراءة فردية مدتها 10 دقائق.",
+    "- يبدأ احتساب العشر دقائق عند بدء الشيخ بالقراءة. شرح الحالة أو الاستفسارات قبل القراءة لا يدخل ضمن مدة القراءة.",
+    "- إذا رغب شخصان بالرقية، فيلزم حجز موعد مستقل لكل شخص؛ لكل شخص قراءة ووقت وجلسة خاصة، حتى لو حضرا معًا.",
+    "- يُسمح للمريض بمرافق واحد للمساعدة فقط. لا تشمل القراءة المرافق، وإذا رغب بالرقية فعليه حجز جلسة مستقلة.",
+    "- الحجز خاص بالمريض صاحب الموعد ويُستخدم لمرة واحدة.",
+  ].join("\n"),
+  sessionInfoEn: [
+    "- Ruqyah is individual and private; there is no group reading.",
+    "- Each appointment is for one patient only.",
+    "- The session fee is {price} and covers an individual reading of 10 minutes.",
+    "- The 10 minutes start when the Sheikh begins reading. Explaining the condition or asking questions before the reading is not counted in the reading time.",
+    "- If two people want Ruqyah, each must book a separate appointment; each person has their own reading, time and session, even if they come together.",
+    "- The patient may bring one companion, to assist only. The reading does not include the companion; if the companion wants Ruqyah, they must book a separate session.",
+    "- The booking belongs to the patient named on it and can be used only once.",
+  ].join("\n"),
+  faq: [
+    "## هل الرقية فردية أم جماعية؟",
+    "الرقية فردية وخاصة، ولا توجد قراءة جماعية. كل موعد مخصص لمريض واحد فقط.",
+    "## كم رسوم الجلسة ومدتها؟",
+    "رسوم الجلسة {price}، وتشمل قراءة فردية مدتها 10 دقائق.",
+    "## متى يبدأ احتساب العشر دقائق؟",
+    "يبدأ احتساب العشر دقائق عند بدء الشيخ بالقراءة. شرح الحالة أو الاستفسارات قبل القراءة لا يدخل ضمن مدة القراءة.",
+    "## نحن شخصان ونرغب بالرقية، هل يكفي موعد واحد؟",
+    "لا. يلزم حجز موعد مستقل لكل شخص؛ لكل شخص قراءة ووقت وجلسة خاصة، حتى لو حضرا معًا.",
+    "## هل يمكن أن يحضر معي مرافق؟",
+    "يُسمح للمريض بمرافق واحد للمساعدة فقط. لا تشمل القراءة المرافق، وإذا رغب بالرقية فعليه حجز جلسة مستقلة.",
+    "## هل يمكن أن يستخدم شخص آخر حجزي؟",
+    "لا. الحجز خاص بالمريض صاحب الموعد ويُستخدم لمرة واحدة.",
+    "## هل تشمل الجلسة الكي أو وصفات الطب الشعبي؟",
+    "لا. تعتمد الرقية على قراءة القرآن الكريم على المريض قراءةً فردية، ولا تشمل الجلسة الكي أو وصفات الطب الشعبي أو ممارسات علاجية أخرى.",
+    "## كيف أتواصل مع خدمة العملاء؟",
+    "التواصل مع خدمة العملاء والاستفسارات عبر واتساب فقط، خلال ساعات خدمة العملاء الموضحة في صفحة التواصل.",
+    "## هل يمكن الحجز يوم السبت؟",
+    "لا. يوم السبت مخصص لاستفسارات واتساب، وليس يومًا لحجوزات جلسات الرقية.",
+  ].join("\n"),
+  faqEn: [
+    "## Is Ruqyah individual or in a group?",
+    "Ruqyah is individual and private; there is no group reading. Each appointment is for one patient only.",
+    "## What is the session fee and length?",
+    "The session fee is {price} and covers an individual reading of 10 minutes.",
+    "## When do the 10 minutes start?",
+    "The 10 minutes start when the Sheikh begins reading. Explaining the condition or asking questions before the reading is not counted in the reading time.",
+    "## Two of us want Ruqyah. Is one appointment enough?",
+    "No. Each person must book a separate appointment; each person has their own reading, time and session, even if they come together.",
+    "## Can someone come with me?",
+    "The patient may bring one companion, to assist only. The reading does not include the companion; if the companion wants Ruqyah, they must book a separate session.",
+    "## Can someone else use my booking?",
+    "No. The booking belongs to the patient named on it and can be used only once.",
+    "## Does the session include cauterization or folk remedies?",
+    "No. The Ruqyah is based on reciting the Holy Quran over the patient individually; the session does not include cauterization (kayy), folk-medicine remedies or any other treatment practices.",
+    "## How do I contact customer service?",
+    "Customer service and inquiries are by WhatsApp only, during the customer service hours shown on the contact page.",
+    "## Can I book on Saturday?",
+    "No. Saturday is for WhatsApp inquiries only; it is not a day for Ruqyah session bookings.",
+  ].join("\n"),
+  // 4: أُضيفت «طبيعة الجلسة» إلى شروط الحجز
+  policyVersion: "4",
 };
