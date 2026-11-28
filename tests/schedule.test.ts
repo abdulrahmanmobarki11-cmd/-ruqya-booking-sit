@@ -30,7 +30,7 @@ describe("توليد المواعيد", () => {
       for (const [i, slot] of s.slots.entries()) {
         expect(slot.end - slot.start).toBe(10);
         expect(slot.start).toBeGreaterThanOrEqual(16 * 60 + 50);
-        expect(slot.end).toBeLessThanOrEqual(22 * 60 + 30);
+        expect(slot.end).toBeLessThanOrEqual(23 * 60 + 59);
         for (const b of s.blocks) expect(slot.start < b.end && slot.end > b.start).toBe(false);
         if (i > 0) expect(slot.start).toBeGreaterThanOrEqual(s.slots[i - 1].end);
       }
@@ -38,10 +38,20 @@ describe("توليد المواعيد", () => {
       if (s.slots.length < 26) expect(s.warnings.length).toBeGreaterThan(0);
     });
   }
-  it("تنبيه عند تعذّر توفير العدد (الصيف: العشاء متأخر)", () => {
-    const s = generateDaySchedule("2027-06-20", cfg);
+  it("تنبيه عند تعذّر توفير العدد (إن قُصِّرت نهاية العمل)", () => {
+    const short = { ...cfg, windowEnd: "22:30" };
+    const s = generateDaySchedule("2027-06-20", short);
     expect(s.periods.find((p) => p.key === "isha")!.generated).toBeLessThan(16);
     expect(s.warnings.join(" ")).toContain("بعد العشاء");
+  });
+  it("العدد 4 + 6 + 16 = 26 يكتمل كل أيام السنة (عدا رمضان)", () => {
+    let d = "2026-11-29";
+    for (let i = 0; i < 365; i++) {
+      const s = generateDaySchedule(d, cfg);
+      if (!s.ramadanSchedule) expect([d, s.periods.map((p) => p.generated).join("/")]).toEqual([d, "4/6/16"]);
+      const [y, m, dd] = d.split("-").map(Number);
+      d = new Date(Date.UTC(y, m - 1, dd + 1)).toISOString().slice(0, 10);
+    }
   });
   it("التوزيع 4 + 6 + 16، وأول حالة في المغرب 6:10 وبعد العشاء 8:10", () => {
     expect(cfg.periods.map((p) => p.capacity)).toEqual([4, 6, 16]);
@@ -49,9 +59,8 @@ describe("توليد المواعيد", () => {
     const first = (k: string) => s.slots.find((x) => x.periodKey === k)!.start;
     expect(first("maghrib")).toBe(18 * 60 + 10);
     expect(first("isha")).toBe(20 * 60 + 10);
-    // من 8:10 حتى 10:30 لا يتسع إلا لـ 14 حالة — يظهر تنبيه ولا يُمدَّد الوقت
-    expect(s.slots.filter((x) => x.periodKey === "isha").length).toBe(14);
-    expect(s.warnings.join(" ")).toContain("بعد العشاء");
+    expect(s.slots.filter((x) => x.periodKey === "isha").length).toBe(16);
+    expect(s.warnings).toEqual([]);
   });
   it("حين يتأخر المغرب لا تبدأ الفترة قبل انتهاء الصلاة", () => {
     const s = generateDaySchedule("2027-06-20", cfg);

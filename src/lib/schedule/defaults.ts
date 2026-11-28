@@ -9,13 +9,15 @@ export const DEFAULT_SCHEDULE: ScheduleConfig = {
   city: { name: "جدة", latitude: 21.4858, longitude: 39.1925 },
   workWeekdays: [0, 1, 2, 3],
   windowStart: "16:50",
-  windowEnd: "22:30",
+  // الأولوية لاكتمال العدد (4 + 6 + 16): تمتد النهاية حسب الحاجة — أقصاها نحو 11:40 م في أواخر يونيو.
+  windowEnd: "23:59",
   slotMinutes: 10,
   dailyLimit: 26,
   prayerBlocks: {
     asr: { before: 5, after: 25 },
     maghrib: { before: 5, after: 20 },
-    isha: { before: 5, after: 20 },
+    // صفر قبل أذان العشاء: الحالة السادسة في المغرب تنتهي عند الأذان، فتكتمل 6 حالات حتى في أقصر أيام الشتاء
+    isha: { before: 0, after: 20 },
   },
   ramadanIshaExtraMinutes: 30,
   // رمضان: من بعد التراويح إلى 2 ليلًا. مدة «العشاء + التراويح» افتراضية وتحتاج تأكيدًا حسب المسجد.
@@ -44,7 +46,7 @@ export const DEFAULT_SCHEDULE: ScheduleConfig = {
       key: "isha", label: "بعد العشاء", capacity: 16,
       // أول حالة 8:10 م، ولا تبدأ قبل انتهاء صلاة العشاء
       start: { type: "prayer", prayer: "isha", edge: "blockEnd", offsetMinutes: 0, notBefore: "20:10" },
-      end: { type: "fixed", time: "22:30" },
+      end: { type: "fixed", time: "23:59" },
     },
   ],
   breaks: [],
