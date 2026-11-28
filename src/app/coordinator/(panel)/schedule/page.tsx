@@ -1,10 +1,10 @@
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { requireUser } from "@/lib/auth/session";
-import { getSetting, listSettingVersions } from "@/lib/settings";
+import { bankConfigured, getSetting, listSettingVersions } from "@/lib/settings";
 import { PRAYER_LABELS, type Anchor, type PeriodConfig } from "@/lib/schedule/types";
 import { formatDateTimeAr, formatSar, WEEKDAYS_AR } from "@/lib/time";
 import { describeSupportHours, NON_BOOKING_WEEKDAYS, SUPPORT_RULE_SLOTS } from "@/lib/support-hours";
-import { restoreVersionAction, saveBookingSettingsAction, saveContactAction, saveScheduleAction, saveSupportHoursAction } from "./actions";
+import { restoreVersionAction, saveBookingSettingsAction, saveBankAction, saveContactAction, saveScheduleAction, saveSupportHoursAction } from "./actions";
 
 const EDGE_AR = { adhan: "وقت الأذان", blockStart: "بداية حجب الصلاة", blockEnd: "نهاية حجب الصلاة (بعد الصلاة)" };
 
@@ -47,8 +47,8 @@ function PeriodFields({ p, i }: { p: PeriodConfig; i: number }) {
 
 export default async function SchedulePage() {
   await requireUser("schedule.manage");
-  const [cfg, booking, contact, versions] = await Promise.all([
-    getSetting("schedule"), getSetting("booking"), getSetting("contact"), listSettingVersions("schedule", 15),
+  const [cfg, booking, contact, bank, versions] = await Promise.all([
+    getSetting("schedule"), getSetting("booking"), getSetting("contact"), getSetting("bank"), listSettingVersions("schedule", 15),
   ]);
   const bookingVersions = await listSettingVersions("booking", 10);
   const periods = [...cfg.periods, { key: "", label: "", capacity: 0, start: { type: "fixed", time: "" }, end: { type: "fixed", time: "" } } as PeriodConfig];
@@ -141,6 +141,7 @@ export default async function SchedulePage() {
             <div className="field"><label>مهلة الحجز المؤقت للدفع الإلكتروني (دقيقة)</label><input name="holdMinutes" type="number" defaultValue={booking.holdMinutes} /></div>
             <div className="field"><label>أيام التقويم المعروضة للعميل</label><input name="calendarDays" type="number" defaultValue={booking.calendarDays} /></div>
             <div className="field"><label>التذكير قبل الموعد (ساعة)</label><input name="reminderHours" type="number" defaultValue={booking.reminderHoursBefore} /></div>
+            <div className="field"><label>أقصى عدد مرضى في الطلب الواحد (مواعيد متتالية بتحويل واحد)</label><input name="maxPatients" type="number" min={1} max={10} defaultValue={booking.maxPatientsPerBooking} /></div>
           </div>
           <label className="checkbox"><input type="checkbox" name="autoCancelUnpaid" value="1" defaultChecked={booking.autoCancelUnpaid} /> إلغاء آلي للحجوزات غير المسددة بعد انتهاء المهلة (إن لم يُفعَّل: يقرر المنسق بنفسه)</label>
           <label className="checkbox"><input type="checkbox" name="confirmPrice" value="1" /> أؤكد تغيير السعر (مطلوب فقط عند تغييره)</label>
@@ -160,9 +161,33 @@ export default async function SchedulePage() {
           </div>
           <div className="field"><label htmlFor="mapUrl">رابط موقع الرقية على الخريطة (يظهر للعميل وفي رسائل التأكيد والتذكير)</label>
             <input id="mapUrl" name="mapUrl" defaultValue={contact.mapUrl} dir="ltr" placeholder="https://maps.app.goo.gl/..." /></div>
-          <div className="field"><label htmlFor="bankDetails">بيانات التحويل البنكي (تظهر في رسالة طلب الدفع)</label>
-            <textarea id="bankDetails" name="bankDetails" defaultValue={contact.bankDetails} placeholder={"اسم المستفيد: …\nالبنك: مصرف الراجحي\nالآيبان: SA…"} style={{ minHeight: 90 }} /></div>
           <SubmitButton>حفظ</SubmitButton>
+        </ActionForm>
+      </section>
+
+      <section className="card" id="bank">
+        <h2>الحساب البنكي لاستلام التحويلات</h2>
+        {!bankConfigured(bank) && <div className="alert alert-warning">لم يُضبط الحساب البنكي بعد: لا تظهر بيانات التحويل للعميل، ولا يمكن التحقق آليًا من الحساب في الإيصالات.</div>}
+        <p className="small muted">يظهر في رسالة الدفع الموحدة وفي صفحة طلب العميل مع صورة الباركود، ويُستخدم للتحقق المبدئي من أن الإيصال حُوِّل إلى هذا الحساب نفسه.</p>
+        <ActionForm action={saveBankAction}>
+          <div className="filters">
+            <div className="field"><label htmlFor="bankName">البنك</label><input id="bankName" name="bankName" defaultValue={bank.bankName} placeholder="بنك الراجحي" /></div>
+            <div className="field"><label htmlFor="accountName">اسم صاحب الحساب</label><input id="accountName" name="accountName" defaultValue={bank.accountName} /></div>
+          </div>
+          <div className="filters">
+            <div className="field"><label htmlFor="accountNumber">رقم الحساب</label><input id="accountNumber" name="accountNumber" defaultValue={bank.accountNumber} dir="ltr" inputMode="numeric" /></div>
+            <div className="field"><label htmlFor="iban">رقم الآيبان</label><input id="iban" name="iban" defaultValue={bank.iban} dir="ltr" placeholder="SA…" /></div>
+          </div>
+          <div className="field">
+            <label htmlFor="qr">صورة باركود الحساب (PNG أو JPEG، حتى 400 كيلوبايت)</label>
+            {bank.qrDataUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- صورة مضمّنة من الإعدادات
+              <img src={bank.qrDataUrl} alt="باركود الحساب الحالي" style={{ width: 140, height: 140, display: "block", margin: "6px 0", background: "#fff" }} />
+            )}
+            <input id="qr" name="qr" type="file" accept="image/png,image/jpeg" />
+            {bank.qrDataUrl && <label className="checkbox"><input type="checkbox" name="removeQr" value="1" /> حذف الصورة الحالية</label>}
+          </div>
+          <SubmitButton>حفظ الحساب البنكي</SubmitButton>
         </ActionForm>
       </section>
 

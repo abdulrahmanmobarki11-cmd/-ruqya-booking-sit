@@ -25,6 +25,8 @@ export interface BookingSettings {
   /** عدد الأيام القادمة المعروضة في تقويم العميل */
   calendarDays: number;
   reminderHoursBefore: number;
+  /** أقصى عدد مرضى في طلب حجز واحد (مواعيد متتالية بتحويل واحد) */
+  maxPatientsPerBooking: number;
 }
 export interface ContactSettings {
   coordinatorWhatsapp: string; // صيغة دولية بدون + (مثل 9665XXXXXXXX)
@@ -37,6 +39,22 @@ export interface ContactSettings {
   /** ساعات خدمة العملاء على واتساب (للرد على الاستفسارات فقط — لا علاقة لها بجدول جلسات الرقية) */
   supportHours: SupportHoursRule[];
 }
+/**
+ * الحساب البنكي المعتمد لاستلام التحويلات: يظهر في رسالة الدفع وصفحة الطلب،
+ * ويُستخدم للتحقق المبدئي من أن الإيصال حُوِّل إلى هذا الحساب نفسه.
+ * يُدخَل من لوحة المنسق (لا يُكتب في الكود).
+ */
+export interface BankSettings {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  iban: string;
+  /** صورة باركود الحساب (data:image/png;base64,...) — تُرفق مع رسالة الدفع */
+  qrDataUrl: string;
+}
+export const DEFAULT_BANK: BankSettings = { bankName: "", accountName: "", accountNumber: "", iban: "", qrDataUrl: "" };
+export function bankConfigured(b: BankSettings) { return Boolean(b.accountName && (b.iban || b.accountNumber)); }
+
 export interface PrivacySettings {
   storeRequestAttachments: boolean;
   attachmentRetentionDays: number;
@@ -50,7 +68,7 @@ export interface MessageTemplates {
   confirmationEn: string; reminderEn: string; paymentRequestEn: string; cancelledUnpaidEn: string;
 }
 
-export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24 };
+export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24, maxPatientsPerBooking: 4 };
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
 export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "",
   // موقع الرقية كما زوّده صاحب الخدمة
@@ -64,13 +82,54 @@ export const DEFAULT_TEMPLATES: MessageTemplates = {
     "تم تأكيد حجزك ✅\nالخدمة: {service}\nرقم الحجز: {reference}\nالمريض: {name}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ المدفوع: {amount}\nالموقع: {location}\n\n{attendance}\n\nللتواصل: {contact}",
   reminder: "تذكير بموعدك\nرقم الحجز: {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالموقع: {location}\nللتواصل: {contact}",
   customerWhatsapp: "السلام عليكم، لدي حجز رقم {reference} بتاريخ {date} الساعة {time}.",
-  paymentRequest:
-    "السلام عليكم {name}،\nاستلمنا طلب حجزك رقم {reference}\nالتاريخ: {date}\nالوقت: {time} (بتوقيت السعودية)\nالمبلغ: {amount}\n\nلتأكيد الموعد يُرجى التحويل البنكي وإرسال صورة الإيصال هنا قبل: {deadline}\n{bank}\n\nفي حال عدم السداد خلال المهلة يُلغى الموعد.",
+  // رسالة الدفع الموحدة كما صاغها صاحب الخدمة؛ تُرفق معها صورة باركود الحساب.
+  paymentRequest: [
+    "لتأكيد الحجز الرجاء تحويل المبلغ {price} للجلسة والجلسة الواحدة لمريض واحد ويسمح الحضور مرافق واحد فقط لمساعدة المريض في كل جلسة",
+    "",
+    "رقم الحجز: {reference}",
+    "{patients}",
+    "المبلغ المطلوب: {amount}",
+    "",
+    "{bankName}",
+    "",
+    "بأسم : {accountName}",
+    "رقم الحساب: ",
+    "{accountNumber}",
+    "",
+    "رقم الايبان : ",
+    "{iban}",
+    "",
+    "ملاحظة : ",
+    "1- الرجاء سداد المبلغ في {hours} ساعات من مشاركة الحساب البنكي وفي حال عدم السداد سيلغى الموعد (آخر موعد: {deadline})",
+    "2- في حال التحويل الرجاء ارسال الإيصال حفاظا على حقك (ملف PDF): {receiptLink}",
+    "3- تُقبل طلبات استرجاع مبلغ الحجز أو تأجيل الموعد عند إشعارنا عبر الواتساب قبل الموعد بـ 24 ساعة على الأقل وفي حال الغياب او الاعتذار في نفس يوم الموعد لا يحق لك المطالبة بمبلغ الحجز",
+    "4- الدخول فقط المذكور اسمه كمريض المرافق يكون شخص واحد فقط لمساعدة المريض ولا تشمل القراءة الا اسم المريض",
+  ].join("\n"),
   confirmationEn:
     "Your booking is confirmed ✅\nService: {service}\nBooking number: {reference}\nPatient: {name}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount paid: {amount}\nLocation: {location}\n\n{attendance}\n\nContact: {contact}",
   reminderEn: "Appointment reminder\nBooking number: {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nLocation: {location}\nContact: {contact}",
-  paymentRequestEn:
-    "Hello {name},\nWe received your booking request {reference}\nDate: {date}\nTime: {time} (Saudi Arabia time)\nAmount: {amount}\n\nTo confirm your appointment, please make a bank transfer and send a photo of the receipt here before: {deadline}\n{bank}\n\nIf payment is not made in time, the appointment will be cancelled.",
+  paymentRequestEn: [
+    "To confirm your booking, please transfer {price} per session. Each session is for one patient, and one companion only may attend to assist the patient in each session.",
+    "",
+    "Booking number: {reference}",
+    "{patients}",
+    "Amount due: {amount}",
+    "",
+    "{bankName}",
+    "",
+    "Account name: {accountName}",
+    "Account number: ",
+    "{accountNumber}",
+    "",
+    "IBAN: ",
+    "{iban}",
+    "",
+    "Notes: ",
+    "1- Please pay within {hours} hours of receiving the bank details; otherwise the appointment will be cancelled (deadline: {deadline})",
+    "2- After transferring, please send the receipt to protect your rights (PDF file): {receiptLink}",
+    "3- Refund or rescheduling requests are accepted if you notify us on WhatsApp at least 24 hours before the appointment. If you do not attend, or cancel on the day of the appointment, you are not entitled to claim the booking amount.",
+    "4- Only the person named as the patient may enter; one companion only may come to assist the patient, and the reading covers only the named patient.",
+  ].join("\n"),
   cancelledUnpaidEn:
     "Hello {name},\nWe're sorry, your appointment {reference} ({date} - {time}) was cancelled because payment was not made in time.\nYou can book again from the available times: {link}",
   cancelledUnpaid:
@@ -81,6 +140,7 @@ export interface SettingsMap {
   schedule: ScheduleConfig;
   booking: BookingSettings;
   contact: ContactSettings;
+  bank: BankSettings;
   privacy: PrivacySettings;
   ai: AiSettings;
   templates: MessageTemplates;
@@ -93,6 +153,7 @@ const DEFAULTS: SettingsMap = {
   schedule: DEFAULT_SCHEDULE,
   booking: DEFAULT_BOOKING,
   contact: DEFAULT_CONTACT,
+  bank: DEFAULT_BANK,
   privacy: DEFAULT_PRIVACY,
   ai: DEFAULT_AI,
   templates: DEFAULT_TEMPLATES,

@@ -15,7 +15,7 @@ export async function setupTestDb() {
 
 export async function resetTables() {
   await sql`TRUNCATE bookings, booking_events, payments, payment_events, refunds, customer_requests, notifications, open_days, vacations,
-    closures, announcements, patients, settings, settings_versions, rate_limits, mock_provider_invoices, audit_log RESTART IDENTITY CASCADE`.execute(getDb());
+    closures, announcements, patients, booking_groups, payment_receipts, settings, settings_versions, rate_limits, mock_provider_invoices, audit_log RESTART IDENTITY CASCADE`.execute(getDb());
 }
 
 export { closeDb };

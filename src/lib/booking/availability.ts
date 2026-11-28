@@ -129,8 +129,19 @@ export async function getCalendar(opts: { now?: Date } = {}) {
   return { today, days, nearest: nearest as { day: string; start: string; periodLabel: string } | null };
 }
 
-/** أقرب موعد متاح من يوم معيّن فصاعدًا، واختياريًا داخل فترة محددة (مثل فترة العشاء). */
-export async function findNearestSlot(opts: { fromDay?: string; periodKey?: string | null; now?: Date } = {}) {
+/** فهرس أول موعد تبدأ منه count مواعيد متتالية متاحة داخل الفترة نفسها (أو -1). */
+export function firstRunStart(slots: { start: string; state: string; periodKey: string }[], count: number, periodKey?: string | null) {
+  const sorted = [...slots].sort((a, b) => a.start.localeCompare(b.start));
+  for (let i = 0; i + count <= sorted.length; i++) {
+    const run = sorted.slice(i, i + count);
+    if (run.every((x) => x.state === "available" && x.periodKey === run[0].periodKey) && (!periodKey || run[0].periodKey === periodKey)) return slots.indexOf(run[0]);
+  }
+  return -1;
+}
+
+/** أقرب موعد متاح من يوم معيّن فصاعدًا، واختياريًا داخل فترة محددة، ولعدد مرضى (مواعيد متتالية). */
+export async function findNearestSlot(opts: { fromDay?: string; periodKey?: string | null; now?: Date; count?: number } = {}) {
+  const count = Math.max(1, opts.count ?? 1);
   const now = opts.now ?? new Date();
   const [cfg, booking] = await Promise.all([getSetting("schedule"), getSetting("booking")]);
   const today = riyadhDay(now);
@@ -140,8 +151,9 @@ export async function findNearestSlot(opts: { fromDay?: string; periodKey?: stri
   for (let d = start; d <= last; d = addDays(d, 1)) {
     if (!ctx.openDays.has(d) || inVacation(d, ctx.vacations)) continue;
     const r = await getDaySlots(d, { cfg, now });
-    if (r.activeCount >= r.dailyLimit) continue;
-    const s = r.slots.find((x) => x.state === "available" && (!opts.periodKey || x.periodKey === opts.periodKey));
+    if (r.activeCount + count > r.dailyLimit) continue;
+    const i = firstRunStart(r.slots, count, opts.periodKey);
+    const s = i >= 0 ? r.slots[i] : undefined;
     if (s) return { day: d, start: s.start, periodKey: s.periodKey, periodLabel: r.schedule.periods.find((p) => p.key === s.periodKey)?.label ?? "" };
   }
   return null;

@@ -14,7 +14,9 @@ import { decrypt } from "@/lib/crypto";
 import { PatientTags } from "@/components/PatientTags";
 import { LangBadge } from "@/components/LangBadge";
 import { patientSummaries } from "@/lib/patients/summary";
-import { MANUAL_PROVIDER } from "@/lib/booking/service";
+import { groupBookingsOf, MANUAL_PROVIDER } from "@/lib/booking/service";
+import { ReceiptPanel, RECEIPT_NOTICE } from "@/components/ReceiptPanel";
+import { CaseNote } from "@/components/CaseNote";
 import { buildBookingMessage } from "@/lib/notifications/notify";
 import { reopenClosureAction } from "../../calendar/actions";
 import { anonymizeAction, changeStatusAction, resendConfirmationAction, resolveReviewAction } from "../actions";
@@ -22,7 +24,7 @@ import { createRequestAction } from "../../requests/actions";
 
 const NOTIF_AR = { sent: "أُرسلت", failed: "فشلت", pending_setup: "تنتظر الإعداد" } as const;
 
-export default async function BookingDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; result?: string; sent?: string; notice?: string }> }) {
+export default async function BookingDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; result?: string; sent?: string; notice?: string; receipt?: string }> }) {
   const user = await requireUser("bookings.view");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
@@ -40,7 +42,10 @@ export default async function BookingDetail({ params, searchParams }: { params: 
   const pSummary = b.patient_id ? (await patientSummaries([b.patient_id])).get(b.patient_id) : undefined;
   const sp = await searchParams;
   const manualPending = b.status === "pending_payment" && payments.some((p) => p.provider === MANUAL_PROVIDER);
-  const paymentRequest = manualPending ? await buildBookingMessage(b, "payment_request") : null;
+  const members = await groupBookingsOf(b);
+  const paymentRequest = manualPending ? await buildBookingMessage(members[0], "payment_request") : null;
+  const bank = await getSetting("bank");
+  const receiptNotice = sp.receipt ? RECEIPT_NOTICE[sp.receipt] : null;
   let nationalId: string | null = null;
   if (b.national_id_enc) { try { nationalId = decrypt(b.national_id_enc); } catch { nationalId = "تعذر فك التشفير"; } }
   const slotClosure = b.status === "cancelled" ? await db.selectFrom("closures").select(["id"]).where("kind", "=", "slot")
@@ -56,11 +61,27 @@ export default async function BookingDetail({ params, searchParams }: { params: 
       <h1>حجز <span dir="ltr">{b.reference}</span></h1>
       <ManualResultNotice done={sp.done} result={sp.result} sent={sp.sent} />
       <Notice code={sp.notice} />
+      {receiptNotice && <div className={`alert ${receiptNotice[0]}`} role="status">{receiptNotice[1]}</div>}
+      {members.length > 1 && (
+        <section className="card">
+          <h2>ضمن طلب لعدة مرضى ({members.length})</h2>
+          <p className="small muted">رقم جوال واحد وتحويل واحد؛ «تم الدفع» و«لم يدفع» يشملان كل مواعيد الطلب.</p>
+          <ol>
+            {members.map((m) => (
+              <li key={m.id}>{formatTimeAr(m.slot_start)} — {m.id === b.id ? <strong>{m.customer_name}</strong> : <Link href={`/coordinator/bookings/${m.id}`}>{m.customer_name}</Link>} <span className="small muted">({BOOKING_STATUS_AR[m.status]})</span></li>
+            ))}
+          </ol>
+        </section>
+      )}
       {manualPending && (
         <section className="card" style={{ borderColor: "var(--warning)" }}>
           <h2>بانتظار الدفع (تحويل بنكي)</h2>
           {b.payment_due_at && <p className="small">آخر موعد للسداد: <strong>{formatWhenAr(b.payment_due_at)}</strong>{b.payment_due_at < new Date() && <span className="badge badge-danger"> انتهت المهلة</span>}</p>}
-          <ManualPaymentControls bookingId={b.id} reference={b.reference} paymentRequestUrl={paymentRequest?.waUrl ?? null} back="booking" />
+          <ReceiptPanel bookingId={b.id} back="booking" />
+          <div style={{ marginTop: 12 }}>
+            <ManualPaymentControls bookingId={b.id} reference={members[0].reference} paymentRequestUrl={paymentRequest?.waUrl ?? null} back="booking"
+              count={members.filter((m) => m.status === "pending_payment").length} qrDataUrl={bank.qrDataUrl || null} />
+          </div>
         </section>
       )}
       {slotClosure && (
@@ -99,6 +120,7 @@ export default async function BookingDetail({ params, searchParams }: { params: 
             <tr><th>حالة الدفع</th><td>{PAYMENT_STATUS_AR[b.payment_status]}</td></tr>
             <tr><th>وافق على السياسة</th><td>الإصدار {b.terms_version} — {formatDateTimeAr(b.consent_at)}</td></tr>
           </tbody></table>
+          {canManage && <CaseNote booking={b} />}
           {b.customer_phone !== "—" && (
             <div className="row" style={{ marginTop: 12 }}>
               <a className="btn btn-wa btn-sm" target="_blank" rel="noopener noreferrer" href={waLink(b.customer_phone, confirmText)}>إرسال يدوي للتأكيد عبر واتساب</a>

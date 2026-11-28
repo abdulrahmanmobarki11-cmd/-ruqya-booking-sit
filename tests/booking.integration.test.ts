@@ -374,3 +374,121 @@ describe("لغة العميل", () => {
     expect(n2.body).toContain("لعدم السداد");
   });
 });
+
+import os from "node:os";
+import path from "node:path";
+import { createBookingGroup } from "@/lib/booking/service";
+import { submitReceipt, readReceiptFile } from "@/lib/payments/receipts";
+import { setCaseNote, readCaseNote } from "@/lib/booking/case-note";
+import { buildBookingMessage } from "@/lib/notifications/notify";
+import { makePdf, pdfDate, riyadhStamp } from "./pdf";
+
+describe("طلب لعدة مرضى + الإيصال + ملاحظة الحالة", () => {
+  const IBAN = "SA2380000000123456789012"; // تجريبي
+  const people = [
+    { name: "مريض أول تجريبي", age: 30, nationalId: "1000000101" },
+    { name: "مريض ثاني تجريبي", age: 40, nationalId: "1000000102" },
+    { name: "مريض ثالث تجريبي", age: 12, nationalId: "2000000103" },
+  ];
+  beforeAll(() => { process.env.UPLOADS_DIR = path.join(os.tmpdir(), `ruqya-test-uploads-${process.pid}`); });
+  beforeEach(async () => {
+    await getDb().insertInto("settings").values({ key: "bank", value: JSON.stringify({ bankName: "بنك تجريبي", accountName: "حساب تجريبي", accountNumber: "", iban: IBAN, qrDataUrl: "" }) }).execute();
+  });
+  async function bookGroup(patients = people) {
+    const day = nextWorkday(3);
+    await getDb().insertInto("open_days").values({ day }).onConflict((oc) => oc.column("day").doNothing()).execute();
+    const { slots } = await getDaySlots(day);
+    const start = slots.find((s) => s.state === "available")!;
+    const r = await createBookingGroup({ day, slotStart: start.start, phone: "966500000222", policyVersion: DEFAULT_CONTENT.policyVersion, patients });
+    const rows = await getDb().selectFrom("bookings").selectAll().orderBy("slot_start").execute();
+    return { r, rows, day, slots };
+  }
+  const receipt = (amount: string, at = new Date(Date.now() + 60_000), iban = IBAN) =>
+    makePdf(["Transfer receipt", `Beneficiary IBAN ${iban}`, `Amount ${amount} SAR`, `Date ${riyadhStamp(at)}`, `Reference 5544332211${Math.floor(Math.random() * 1e6)}`],
+      { Producer: "Test Bank App", CreationDate: pdfDate(at) });
+
+  it("مواعيد متتالية لكل مريض، برقم جوال واحد، ومجموع واحد", async () => {
+    const { r, rows } = await bookGroup();
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map((x) => x.group_id)).size).toBe(1);
+    expect(rows.map((x) => x.customer_phone)).toEqual(["966500000222", "966500000222", "966500000222"]);
+    for (let i = 1; i < 3; i++) expect(rows[i].slot_start.getTime()).toBe(rows[i - 1].slot_end.getTime());
+    expect(r.references).toHaveLength(3);
+    const g = await getDb().selectFrom("booking_groups").selectAll().executeTakeFirstOrThrow();
+    expect(g).toMatchObject({ patient_count: 3, total_halalas: 45000, lead_reference: r.reference });
+    expect(await getDb().selectFrom("patients").select("id").execute()).toHaveLength(3);
+    // رسالة الدفع الموحدة: المجموع وقائمة المرضى والحساب ورابط رفع الإيصال
+    const msg = await buildBookingMessage(rows[1], "payment_request");
+    expect(msg.body).toContain("450");
+    expect(msg.body).toContain("مريض ثالث تجريبي");
+    expect(msg.body).toContain(IBAN);
+    expect(msg.body).toContain(`/booking/status?ref=${encodeURIComponent(r.reference)}`);
+    expect(msg.body).toContain("قبل الموعد بـ 24 ساعة");
+  });
+
+  it("يرفض هوية مكررة في الطلب، وعددًا أكبر من المسموح، ونقص المواعيد المتتالية", async () => {
+    await expect(bookGroup([people[0], { ...people[1], nationalId: people[0].nationalId }])).rejects.toMatchObject({ code: "duplicate_patient" });
+    const five = Array.from({ length: 5 }, (_, i) => ({ name: "مريض تجريبي رقم", age: 20, nationalId: `100000020${i}` }));
+    await expect(bookGroup(five)).rejects.toMatchObject({ code: "too_many" });
+    // آخر موعد في الفترة لا يتسع لمريضين
+    const day = nextWorkday(4);
+    await getDb().insertInto("open_days").values({ day }).onConflict((oc) => oc.column("day").doNothing()).execute();
+    const { slots } = await getDaySlots(day);
+    const firstPeriod = slots.filter((s) => s.periodKey === slots[0].periodKey);
+    const last = firstPeriod.at(-1)!;
+    await expect(createBookingGroup({ day, slotStart: last.start, phone: "966500000223", policyVersion: DEFAULT_CONTENT.policyVersion, patients: people.slice(0, 2) }))
+      .rejects.toMatchObject({ code: "not_enough_slots" });
+  });
+
+  it("«تم الدفع» يؤكد كل مواعيد الطلب، و«لم يدفع» يلغيها كلها", async () => {
+    const { rows } = await bookGroup();
+    await markBookingPaid(rows[2].id, null, null);
+    const after = await getDb().selectFrom("bookings").select(["status", "payment_status"]).execute();
+    expect(after.every((x) => x.status === "confirmed" && x.payment_status === "paid")).toBe(true);
+    expect(await getDb().selectFrom("notifications").select("id").where("kind", "=", "confirmation").execute()).toHaveLength(3);
+  });
+  it("«لم يدفع» يلغي كل مواعيد الطلب ويتيحها", async () => {
+    const { rows, day } = await bookGroup();
+    await markBookingUnpaid(rows[0].id, null);
+    expect((await getDb().selectFrom("bookings").select("status").execute()).every((x) => x.status === "cancelled")).toBe(true);
+    expect((await getDaySlots(day)).slots.filter((s) => rows.some((r) => r.slot_start.toISOString() === s.start)).every((s) => s.state === "available")).toBe(true);
+  });
+
+  it("الإيصال: يُحفظ مشفّرًا ويُفحص، ولا يؤكد الحجز بنفسه؛ والملف نفسه لطلب آخر يُرفض", async () => {
+    const { rows } = await bookGroup();
+    const pdf = receipt("450.00");
+    const r1 = await submitReceipt({ bookingId: rows[1].id, file: pdf, by: "customer" });
+    expect(r1.analysis?.verdict).toBe("pass");
+    expect((await getDb().selectFrom("bookings").select("status").execute()).every((x) => x.status === "pending_payment")).toBe(true);
+    const saved = await getDb().selectFrom("payment_receipts").selectAll().executeTakeFirstOrThrow();
+    expect(saved.booking_id).toBe(rows[0].id); // يُربط بالحجز الرئيسي للطلب
+    const fs = await import("node:fs/promises");
+    expect((await fs.readFile(saved.file_path)).includes(Buffer.from(IBAN))).toBe(false); // مشفّر على القرص
+    expect((await readReceiptFile(saved.id))!.equals(pdf)).toBe(true);
+    expect((await submitReceipt({ bookingId: rows[0].id, file: pdf, by: "customer" })).duplicateUpload).toBe(true);
+
+    // مبلغ ناقص ← غير مطابق
+    expect((await submitReceipt({ bookingId: rows[0].id, file: receipt("150.00"), by: "customer" })).analysis?.verdict).toBe("fail");
+
+    // طلب آخر يرفع الملف نفسه
+    await markBookingUnpaid(rows[0].id, null);
+    const day2 = nextWorkday(25);
+    await getDb().insertInto("open_days").values({ day: day2 }).onConflict((oc) => oc.column("day").doNothing()).execute();
+    const s2 = (await getDaySlots(day2)).slots.find((s) => s.state === "available")!;
+    const g2 = await createBookingGroup({ day: day2, slotStart: s2.start, phone: "966500000224", policyVersion: DEFAULT_CONTENT.policyVersion, patients: [{ name: "مريض رابع تجريبي", age: 33, nationalId: "1000000301" }] });
+    const b2 = await getDb().selectFrom("bookings").select("id").where("reference", "=", g2.reference).executeTakeFirstOrThrow();
+    const r3 = await submitReceipt({ bookingId: b2.id, file: pdf, by: "customer" });
+    expect(r3.analysis?.verdict).toBe("fail");
+    expect(r3.analysis?.checks.find((c) => c.key === "duplicate")?.status).toBe("fail");
+  });
+
+  it("ملاحظة الحالة تُخزَّن مشفّرة", async () => {
+    const { rows } = await bookGroup(people.slice(0, 1));
+    const u = await getDb().insertInto("users").values({ email: `note${Date.now()}@test.local`, name: "منسق تجريبي", password_hash: "x", role: "coordinator" }).returning("id").executeTakeFirstOrThrow();
+    await setCaseNote(rows[0].id, "ملاحظة تجريبية عن الحالة", u.id);
+    const b = await getDb().selectFrom("bookings").select(["case_note_enc", "case_note_by"]).executeTakeFirstOrThrow();
+    expect(b.case_note_enc).not.toContain("ملاحظة");
+    expect(readCaseNote(b.case_note_enc)).toBe("ملاحظة تجريبية عن الحالة");
+    expect(b.case_note_by).toBe(u.id);
+  });
+});

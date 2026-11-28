@@ -11,6 +11,7 @@ import { patientSummaries } from "@/lib/patients/summary";
 import { getSetting } from "@/lib/settings";
 import { addDays, formatDayAr, formatTimeAr, isValidDay, riyadhDay } from "@/lib/time";
 import { stageAction } from "./actions";
+import { CaseNote } from "@/components/CaseNote";
 
 function StageBtn({ id, stage, label, cls = "btn btn-sm" }: { id: string; stage: string; label: string; cls?: string }) {
   return (
@@ -30,6 +31,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     .orderBy("slot_start").execute();
   const [map, schedule] = await Promise.all([patientSummaries(rows.map((r) => r.patient_id ?? "")), getSetting("schedule")]);
   const labels = Object.fromEntries(schedule.periods.map((p) => [p.key, p.label]));
+  // من حضروا ضمن طلب واحد (نفس رقم الجوال، مواعيد متتالية)
+  const groupSize = new Map<string, number>();
+  for (const r of rows) if (r.group_id) groupSize.set(r.group_id, (groupSize.get(r.group_id) ?? 0) + 1);
 
   const paid = rows.filter((r) => ["confirmed", "completed", "no_show"].includes(r.status));
   const withSheikh = paid.filter((r) => r.visit_stage === "sheikh");
@@ -101,7 +105,10 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                     {r.status === "completed" ? "حضر" : r.status === "no_show" ? "غائب" : unpaid ? "غير مؤكد / غير مدفوع" : r.visit_stage ? STAGE_AR[r.visit_stage] : "لم يصل"}
                   </span>
                 </div>
-                <div style={{ marginTop: 4 }}><PatientTags s={s} periodLabels={labels} /> <LangBadge lang={r.lang} /></div>
+                <div style={{ marginTop: 4 }}>
+                  <PatientTags s={s} periodLabels={labels} /> <LangBadge lang={r.lang} />
+                  {r.group_id && (groupSize.get(r.group_id) ?? 0) > 1 && <span className="badge badge-info"> ضمن طلب {groupSize.get(r.group_id)} مرضى</span>}
+                </div>
                 {!unpaid && (
                   <div className="q-actions no-print">
                     {r.status === "confirmed" && !r.visit_stage && <><StageBtn id={r.id} stage="car" label="وصل — في السيارة" /><StageBtn id={r.id} stage="hall" label="دخل الصالة" cls="btn btn-secondary btn-sm" /></>}
@@ -113,6 +120,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                     <a className="btn btn-secondary btn-sm" href={`tel:+${r.customer_phone}`}>اتصال</a>
                   </div>
                 )}
+                {!unpaid && <div className="no-print"><CaseNote booking={r} compact /></div>}
                 {unpaid && <p className="small" style={{ margin: "6px 0 0" }}><Link href={`/coordinator/bookings/${r.id}`}>هذا الموعد لم يُؤكَّد دفعه بعد</Link></p>}
               </div>
             );

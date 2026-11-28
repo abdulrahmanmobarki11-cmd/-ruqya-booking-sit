@@ -12,14 +12,17 @@ import { getDaySlots, isDayBookable, releaseExpiredHolds } from "./availability"
 import { logBookingEvent } from "./events";
 import { SLOT_OCCUPYING } from "./statuses";
 
-export type BookingErrorCode = "invalid" | "day_closed" | "slot_unavailable" | "day_full" | "payment_unavailable" | "too_soon" | "policy_changed" | "taken";
+export type BookingErrorCode = "invalid" | "day_closed" | "slot_unavailable" | "day_full" | "payment_unavailable" | "too_soon" | "policy_changed" | "taken"
+  | "not_enough_slots" | "duplicate_patient" | "too_many";
+export interface BookingErrorData { earliestDay?: string; gapDays?: number; patientName?: string; patientIndex?: number; count?: number; max?: number }
 export class BookingError extends Error {
-  constructor(public code: BookingErrorCode, message: string, public data: { earliestDay?: string; gapDays?: number } = {}) { super(message); }
+  constructor(public code: BookingErrorCode, message: string, public data: BookingErrorData = {}) { super(message); }
 }
 
 /** رسائل أخطاء الحجز بلغة العميل. */
 export function bookingErrorText(e: BookingError, lang: "ar" | "en"): string {
   const d = e.data.earliestDay ? fmtDay(e.data.earliestDay, lang) : "";
+  const who = e.data.patientName ? (lang === "en" ? `${e.data.patientName}: ` : `${e.data.patientName}: `) : "";
   const M: Record<BookingErrorCode, [string, string]> = {
     invalid: ["بيانات غير صالحة", "Invalid details"],
     day_closed: ["هذا اليوم غير متاح للحجز", "This day is not open for booking"],
@@ -28,100 +31,152 @@ export function bookingErrorText(e: BookingError, lang: "ar" | "en"): string {
     day_full: ["اكتمل الحجز لهذا اليوم", "This day is fully booked"],
     payment_unavailable: ["تعذر الاتصال ببوابة الدفع حاليًا. لم يُحجز الموعد، يرجى المحاولة لاحقًا.", "We couldn't reach the payment provider. The appointment was not booked; please try again later."],
     policy_changed: ["تم تحديث السياسات. يرجى مراجعتها والموافقة عليها من جديد.", "Our policies were updated. Please review and accept them again."],
+    not_enough_slots: [
+      `لا توجد ${e.data.count ?? ""} مواعيد متتالية متاحة تبدأ من هذا الوقت. اختر وقتًا آخر أو يومًا آخر.`,
+      `There aren't ${e.data.count ?? ""} consecutive appointments available from this time. Please choose another time or day.`,
+    ],
+    duplicate_patient: ["رقم الهوية مكرر في الطلب: لكل مريض رقم هوية مختلف.", "The same ID number is entered twice: each patient needs their own ID number."],
+    too_many: [`الحد الأقصى ${e.data.max ?? ""} مرضى في الطلب الواحد.`, `A maximum of ${e.data.max ?? ""} patients per booking request.`],
     too_soon: [
       `يمكن للمريض الحجز مرة كل ${e.data.gapDays ?? ""} يومًا. أقرب تاريخ متاح له: ${d}. للاستثناء تواصل مع المنسق.`,
       `Appointments can be booked once every ${e.data.gapDays ?? ""} days. The earliest date available: ${d}. Contact the coordinator for an exception.`,
     ],
   };
-  return M[e.code][lang === "en" ? 1 : 0];
+  const msg = M[e.code][lang === "en" ? 1 : 0];
+  return e.code === "too_soon" ? who + msg : msg;
 }
 
 function isExclusionViolation(e: unknown) {
   return typeof e === "object" && e !== null && (e as { code?: string }).code === "23P01";
 }
 
-export interface CreateBookingInput {
-  day: string; slotStart: string; name: string; phone: string; policyVersion: string;
+export interface PatientInput {
+  name: string;
   /** عمر المريض ورقم هويته/إقامته (يُخزَّن مشفّرًا) */
   age: number; nationalId: string;
+}
+export interface CreateBookingInput extends PatientInput {
+  day: string; slotStart: string; phone: string; policyVersion: string;
   /** لغة العميل — تُرسل رسائله بها */
   lang?: "ar" | "en";
+}
+/** طلب حجز لعدة مرضى: رقم جوال واحد، ومواعيد متتالية تبدأ من slotStart، وتحويل واحد بالمجموع. */
+export interface CreateGroupInput {
+  day: string; slotStart: string; phone: string; policyVersion: string; lang?: "ar" | "en";
+  patients: PatientInput[];
 }
 
 /** مزوّد «التحويل البنكي» اليدوي: لا بوابة، والتأكيد بقرار المنسق بعد التحقق من وصول المبلغ. */
 export const MANUAL_PROVIDER = "bank_transfer";
 
+/** حجز مريض واحد (واجهة متوافقة مع السابق). */
+export async function createBooking(input: CreateBookingInput) {
+  const { name, age, nationalId, ...rest } = input;
+  return createBookingGroup({ ...rest, patients: [{ name, age, nationalId }] });
+}
+
 /**
- * ينشئ حجزًا مؤقتًا (بانتظار الدفع) ثم جلسة دفع لدى المزوّد.
+ * ينشئ طلب حجز (لمريض أو أكثر) بانتظار الدفع.
  * الحماية من الحجز المزدوج:
  *  - التحقق من التوفر يُعاد حسابه على الخادم من الإعدادات الحالية.
- *  - قفل استشاري لكل يوم داخل المعاملة لضبط الحد اليومي.
+ *  - قفل استشاري لكل مريض (قاعدة الفاصل بين الزيارات) ولكل يوم (الحد اليومي) داخل المعاملة.
  *  - قيد EXCLUDE في قاعدة البيانات يمنع أي تداخل زمني حتى عند التزامن.
  */
-export async function createBooking(input: CreateBookingInput) {
-  if (!isValidDay(input.day)) throw new BookingError("invalid", "تاريخ غير صالح");
+export async function createBookingGroup(input: CreateGroupInput) {
+  const n = input.patients.length;
+  if (!isValidDay(input.day) || n < 1) throw new BookingError("invalid", "بيانات غير صالحة");
+  const [bookingCfg, content, scheduleCfg] = await Promise.all([getSetting("booking"), getSetting("content"), getSetting("schedule")]);
+  if (n > bookingCfg.maxPatientsPerBooking) throw new BookingError("too_many", "عدد المرضى أكبر من المسموح", { max: bookingCfg.maxPatientsPerBooking });
+  const hashes = input.patients.map((p) => blindIndex(p.nationalId));
+  if (new Set(hashes).size !== n) throw new BookingError("duplicate_patient", "رقم الهوية مكرر في الطلب");
   await releaseExpiredHolds();
   if (!(await isDayBookable(input.day))) throw new BookingError("day_closed", "هذا اليوم غير متاح للحجز");
-
-  const [bookingCfg, content] = await Promise.all([getSetting("booking"), getSetting("content")]);
   if (input.policyVersion !== content.policyVersion) {
     throw new BookingError("policy_changed", "تم تحديث السياسات. يرجى مراجعتها والموافقة عليها من جديد.");
   }
-  const { slots } = await getDaySlots(input.day);
-  const wanted = new Date(input.slotStart).getTime();
-  const slot = slots.find((s) => new Date(s.start).getTime() === wanted);
-  if (!slot || slot.state !== "available") throw new BookingError("slot_unavailable", "هذا الموعد لم يعد متاحًا، يرجى اختيار موعد آخر");
-
   const manual = bookingCfg.paymentMode !== "online";
+  if (!manual && n > 1) throw new BookingError("invalid", "الدفع الإلكتروني متاح لحجز مريض واحد فقط");
+
+  // المواعيد المتتالية: الموعد المختار والذي يليه مباشرة داخل الفترة نفسها، وكلها متاحة.
+  const { slots } = await getDaySlots(input.day);
+  const sorted = [...slots].sort((a, b) => a.start.localeCompare(b.start));
+  const wanted = new Date(input.slotStart).getTime();
+  const idx = sorted.findIndex((s) => new Date(s.start).getTime() === wanted);
+  const chosen = idx < 0 ? [] : sorted.slice(idx, idx + n);
+  if (chosen.length < n || chosen.some((s) => s.state !== "available" || s.periodKey !== chosen[0].periodKey)) {
+    if (n === 1) throw new BookingError("slot_unavailable", "هذا الموعد لم يعد متاحًا، يرجى اختيار موعد آخر");
+    throw new BookingError("not_enough_slots", "لا توجد مواعيد متتالية كافية من هذا الوقت", { count: n });
+  }
+
   const provider = manual ? null : getProvider(); // يرمي خطأ إن كان المزوّد غير صالح لهذه البيئة
-  const nidHash = blindIndex(input.nationalId);
+  const siteUrl = appUrl(); // قبل الحفظ: إن كان الإعداد ناقصًا لا يُنشأ حجز معلّق بلا رابط
   const token = randomToken(24);
   const holdExpires = new Date(Date.now() + bookingCfg.holdMinutes * 60000);
-  // المهلة 6 ساعات افتراضيًا، ولا تتجاوز وقت الموعد نفسه.
-  const paymentDue = new Date(Math.min(Date.now() + bookingCfg.manualPaymentHours * 3600_000, new Date(slot.start).getTime()));
-  const scheduleCfg = await getSetting("schedule");
+  // المهلة 6 ساعات افتراضيًا من مشاركة الحساب البنكي (تظهر فور إرسال الطلب)، ولا تتجاوز وقت أول موعد.
+  const paymentDue = new Date(Math.min(Date.now() + bookingCfg.manualPaymentHours * 3600_000, new Date(chosen[0].start).getTime()));
 
-  let booking: { id: string; reference: string; price: number };
+  let created: { id: string; reference: string; price: number }[];
   try {
-    booking = await db.transaction().execute(async (trx) => {
-      // قفل لكل مريض (لقاعدة الفاصل بين الزيارات) ثم لكل يوم (للحد اليومي)
-      await sql`SELECT pg_advisory_xact_lock(hashtext(${"patient:" + nidHash}))`.execute(trx);
+    created = await db.transaction().execute(async (trx) => {
+      // قفل لكل مريض (بترتيب ثابت لتجنّب التعارض) ثم لكل يوم
+      for (const h of [...hashes].sort()) await sql`SELECT pg_advisory_xact_lock(hashtext(${"patient:" + h}))`.execute(trx);
       await sql`SELECT pg_advisory_xact_lock(hashtext(${"booking-day:" + input.day}))`.execute(trx);
 
-      // ملف المريض: يُنشأ أول مرة، وتُحدَّث بياناته عند كل حجز
-      const elig = await eligibilityFor(nidHash, trx);
-      let patientId = elig.patient?.id ?? null;
-      let usedAllowOnce = false;
-      const gap = await checkGap(patientId, input.day, elig.gapDays, trx);
-      if (!gap.ok) {
-        if (elig.allowOnce) usedAllowOnce = true;
-        else {
-          const earliest = addDays(gap.conflictDay, elig.gapDays);
-          const ed = earliest > input.day ? earliest : addDays(input.day, 1);
-          throw new BookingError("too_soon", `يمكن للمريض الحجز مرة كل ${elig.gapDays} يومًا. أقرب تاريخ متاح له: ${formatDayAr(ed)}.`, { earliestDay: ed, gapDays: elig.gapDays });
-        }
-      }
-      if (patientId) {
-        await trx.updateTable("patients").set({
-          name: input.name, phone: input.phone, age: input.age, updated_at: new Date(), ...(usedAllowOnce ? { allow_once: false } : {}),
-        }).where("id", "=", patientId).execute();
-      } else {
-        patientId = (await trx.insertInto("patients").values({
-          national_id_hash: nidHash, national_id_enc: encrypt(input.nationalId), name: input.name, phone: input.phone, age: input.age,
-        }).returning("id").executeTakeFirstOrThrow()).id;
-      }
       const { count } = await trx.selectFrom("bookings").select((eb) => eb.fn.countAll<string>().as("count"))
         .where("day", "=", input.day).where("status", "in", SLOT_OCCUPYING).executeTakeFirstOrThrow();
-      if (Number(count) >= scheduleCfg.dailyLimit) throw new BookingError("day_full", "اكتمل الحجز لهذا اليوم");
+      if (Number(count) + n > scheduleCfg.dailyLimit) throw new BookingError("day_full", "اكتمل الحجز لهذا اليوم");
 
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const reference = bookingReference();
-        const exists = await trx.selectFrom("bookings").select("id").where("reference", "=", reference).executeTakeFirst();
-        if (exists) continue;
+      // أهلية كل مريض (الفاصل بين الزيارات، الخصم، الاستثناء)
+      const plans = [];
+      for (let i = 0; i < n; i++) {
+        const p = input.patients[i];
+        const elig = await eligibilityFor(hashes[i], trx);
+        let usedAllowOnce = false;
+        const gap = await checkGap(elig.patient?.id ?? null, input.day, elig.gapDays, trx);
+        if (!gap.ok) {
+          if (elig.allowOnce) usedAllowOnce = true;
+          else {
+            const earliest = addDays(gap.conflictDay, elig.gapDays);
+            const ed = earliest > input.day ? earliest : addDays(input.day, 1);
+            throw new BookingError("too_soon", `يمكن للمريض الحجز مرة كل ${elig.gapDays} يومًا. أقرب تاريخ متاح له: ${formatDayAr(ed)}.`,
+              { earliestDay: ed, gapDays: elig.gapDays, patientName: n > 1 ? p.name : undefined, patientIndex: i });
+          }
+        }
+        plans.push({ p, elig, usedAllowOnce });
+      }
+
+      const refs: string[] = [];
+      while (refs.length < n) {
+        const r = bookingReference();
+        if (refs.includes(r)) continue;
+        const exists = await trx.selectFrom("bookings").select("id").where("reference", "=", r).executeTakeFirst();
+        if (!exists) refs.push(r);
+      }
+      const total = plans.reduce((a, x) => a + x.elig.priceHalalas, 0);
+      const group = await trx.insertInto("booking_groups").values({
+        lead_reference: refs[0], contact_phone: input.phone, lang: input.lang === "en" ? "en" : "ar",
+        patient_count: n, total_halalas: total, payment_due_at: manual ? paymentDue : null, access_token_enc: encrypt(token),
+      }).returning("id").executeTakeFirstOrThrow();
+
+      const out: { id: string; reference: string; price: number }[] = [];
+      for (let i = 0; i < n; i++) {
+        const { p, elig, usedAllowOnce } = plans[i];
+        const slot = chosen[i];
+        // ملف المريض: يُنشأ أول مرة، وتُحدَّث بياناته عند كل حجز
+        let patientId = elig.patient?.id ?? null;
+        if (patientId) {
+          await trx.updateTable("patients").set({
+            name: p.name, phone: input.phone, age: p.age, updated_at: new Date(), ...(usedAllowOnce ? { allow_once: false } : {}),
+          }).where("id", "=", patientId).execute();
+        } else {
+          patientId = (await trx.insertInto("patients").values({
+            national_id_hash: hashes[i], national_id_enc: encrypt(p.nationalId), name: p.name, phone: input.phone, age: p.age,
+          }).returning("id").executeTakeFirstOrThrow()).id;
+        }
         const row = await trx.insertInto("bookings").values({
-          reference, access_token_hash: sha256(token), customer_name: input.name, customer_phone: input.phone,
-          patient_age: input.age, national_id_enc: encrypt(input.nationalId), national_id_hash: nidHash,
-          payment_due_at: manual ? paymentDue : null,
+          reference: refs[i], access_token_hash: sha256(token), customer_name: p.name, customer_phone: input.phone,
+          patient_age: p.age, national_id_enc: encrypt(p.nationalId), national_id_hash: hashes[i],
+          payment_due_at: manual ? paymentDue : null, group_id: group.id,
           day: input.day, slot_start: slot.start, slot_end: slot.end, period_key: slot.periodKey,
           price_halalas: elig.priceHalalas, discount_halalas: elig.discountHalalas, patient_id: patientId,
           status: "pending_payment", payment_status: "pending", lang: input.lang === "en" ? "en" : "ar",
@@ -129,46 +184,55 @@ export async function createBooking(input: CreateBookingInput) {
         }).returning(["id", "reference"]).executeTakeFirstOrThrow();
         await logBookingEvent(trx, {
           bookingId: row.id, type: "created", to: "pending_payment", actor: { type: "customer" },
-          note: manual ? `طلب حجز بانتظار التحويل البنكي حتى ${paymentDue.toISOString()}` : `حجز مؤقت حتى ${holdExpires.toISOString()}`,
-          data: { policyVersion: input.policyVersion, paymentMode: bookingCfg.paymentMode, discount: elig.discountHalalas, usedAllowOnce },
+          note: (manual ? `طلب حجز بانتظار التحويل البنكي حتى ${paymentDue.toISOString()}` : `حجز مؤقت حتى ${holdExpires.toISOString()}`)
+            + (n > 1 ? ` — ضمن طلب ${refs[0]} (${n} مرضى)` : ""),
+          data: { policyVersion: input.policyVersion, paymentMode: bookingCfg.paymentMode, discount: elig.discountHalalas, usedAllowOnce, group: refs[0], groupSize: n },
         });
-        return { ...row, price: elig.priceHalalas };
+        out.push({ ...row, price: elig.priceHalalas });
       }
-      throw new Error("تعذر توليد رقم حجز فريد");
+      return out;
     });
   } catch (e) {
     if (isExclusionViolation(e)) throw new BookingError("taken", "سبقك أحد إلى هذا الموعد، يرجى اختيار موعد آخر");
     throw e;
   }
 
-  const returnUrl = `${appUrl()}/booking/status?ref=${encodeURIComponent(booking.reference)}&t=${encodeURIComponent(token)}`;
+  const lead = created[0];
+  const returnUrl = `${siteUrl}/booking/status?ref=${encodeURIComponent(lead.reference)}&t=${encodeURIComponent(token)}`;
+  const base = { reference: lead.reference, references: created.map((c) => c.reference), token, statusUrl: returnUrl };
   if (manual || !provider) {
-    await db.insertInto("payments").values({
-      booking_id: booking.id, provider: MANUAL_PROVIDER, provider_ref: `bt_${booking.reference}`,
-      amount_halalas: booking.price, status: "pending", method: "تحويل بنكي",
-    }).execute();
-    return { reference: booking.reference, token, checkoutUrl: null, statusUrl: returnUrl, holdExpires: null, paymentDue };
+    await db.insertInto("payments").values(created.map((b) => ({
+      booking_id: b.id, provider: MANUAL_PROVIDER, provider_ref: `bt_${b.reference}`,
+      amount_halalas: b.price, status: "pending" as const, method: "تحويل بنكي",
+    }))).execute();
+    return { ...base, checkoutUrl: null, holdExpires: null, paymentDue };
   }
   try {
     const checkout = await provider.createCheckout({
-      bookingId: booking.id, reference: booking.reference, amountHalalas: booking.price, currency: "SAR",
-      description: `${content.serviceName} — حجز ${booking.reference}`, returnUrl, expiresAt: holdExpires,
+      bookingId: lead.id, reference: lead.reference, amountHalalas: lead.price, currency: "SAR",
+      description: `${content.serviceName} — حجز ${lead.reference}`, returnUrl, expiresAt: holdExpires,
     });
     await db.insertInto("payments").values({
-      booking_id: booking.id, provider: provider.id, provider_ref: checkout.providerRef,
-      amount_halalas: booking.price, status: "pending", checkout_url: checkout.checkoutUrl,
+      booking_id: lead.id, provider: provider.id, provider_ref: checkout.providerRef,
+      amount_halalas: lead.price, status: "pending", checkout_url: checkout.checkoutUrl,
     }).execute();
-    return { reference: booking.reference, token, checkoutUrl: checkout.checkoutUrl, statusUrl: returnUrl, holdExpires, paymentDue: null };
+    return { ...base, checkoutUrl: checkout.checkoutUrl, holdExpires, paymentDue: null };
   } catch (e) {
     await db.updateTable("bookings")
       .set({ status: "cancelled", cancelled_at: new Date(), payment_status: "failed", cancel_reason: "payment_init_failed", updated_at: new Date() })
-      .where("id", "=", booking.id).execute();
+      .where("id", "=", lead.id).execute();
     await logBookingEvent(db, {
-      bookingId: booking.id, type: "payment_init_failed", from: "pending_payment", to: "cancelled", actor: { type: "system" },
+      bookingId: lead.id, type: "payment_init_failed", from: "pending_payment", to: "cancelled", actor: { type: "system" },
       note: "تعذر إنشاء جلسة الدفع لدى المزوّد", data: { error: (e as Error).message.slice(0, 200) },
     });
     throw new BookingError("payment_unavailable", "تعذر الاتصال ببوابة الدفع حاليًا. لم يُحجز الموعد، يرجى المحاولة لاحقًا.");
   }
+}
+
+/** كل حجوزات الطلب نفسه (مرتبة بالوقت)؛ للحجز القديم بلا طلب: الحجز وحده. */
+export async function groupBookingsOf(b: { id: string; group_id: string | null }) {
+  if (!b.group_id) return db.selectFrom("bookings").selectAll().where("id", "=", b.id).execute();
+  return db.selectFrom("bookings").selectAll().where("group_id", "=", b.group_id).orderBy("slot_start").execute();
 }
 
 /** جلب حجز للعميل برقم الحجز ورمز الوصول السري (المرسل في رابط العودة فقط). */

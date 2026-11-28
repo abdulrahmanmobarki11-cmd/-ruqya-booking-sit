@@ -61,6 +61,37 @@ export const createBookingSchema = z.object({
   policyVersion: z.string().max(20),
 });
 
+const ageSchema = z.union([z.number(), z.string()]).transform((v, ctx) => {
+  const n = Number(toLatinDigits(String(v)).trim());
+  if (!Number.isInteger(n) || n < 0 || n > 120 || String(v).trim() === "") { ctx.addIssue({ code: "custom", message: "يرجى إدخال عمر المريض بالسنوات" }); return z.NEVER; }
+  return n;
+});
+const nationalIdSchema = z.string().max(20).transform((v, ctx) => {
+  const n = normalizeNationalId(v);
+  if (!n) { ctx.addIssue({ code: "custom", message: "رقم الهوية أو الإقامة يجب أن يكون 10 أرقام ويبدأ بالرقم 1 أو 2" }); return z.NEVER; }
+  return n;
+});
+
+/** طلب حجز لمريض أو أكثر: جوال واحد، ولكل مريض اسم ثلاثي وعمر وهوية. */
+export const createGroupSchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  slotStart: z.string().datetime(),
+  phone: createBookingSchema.shape.phone,
+  patients: z.array(z.object({ name: customerNameSchema, age: ageSchema, nationalId: nationalIdSchema })).min(1).max(10),
+  consent: z.literal(true, { message: "يجب الموافقة على السياسات قبل الدفع" }),
+  policyVersion: z.string().max(20),
+});
+
+/** آيبان سعودي: 24 خانة تبدأ بـ SA، مع تحقق الرقم الضابط (ISO 13616 / mod 97). */
+export function isValidSaIban(iban: string) {
+  const s = iban.replace(/\s/g, "").toUpperCase();
+  if (!/^SA\d{22}$/.test(s)) return false;
+  const r = s.slice(4) + s.slice(0, 4);
+  let rem = 0;
+  for (const ch of r) for (const dgt of String(parseInt(ch, 36))) rem = (rem * 10 + Number(dgt)) % 97;
+  return rem === 1;
+}
+
 /** حماية من حقن الصيغ عند فتح CSV في برامج الجداول. */
 export function csvCell(v: unknown): string {
   let s = v === null || v === undefined ? "" : String(v);

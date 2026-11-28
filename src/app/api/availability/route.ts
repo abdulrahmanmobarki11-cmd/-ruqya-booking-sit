@@ -27,5 +27,5 @@ export async function GET(req: Request) {
       start: s.start, label: fmtTime(new Date(s.start), lang), available: !full && s.state === "available",
     })),
   })).filter((p) => p.slots.length > 0);
-  return NextResponse.json({ day, bookable: true, periods }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ day, bookable: true, remaining: Math.max(0, dailyLimit - activeCount), periods }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -8,7 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getDaySlots, isDayBookable } from "@/lib/booking/availability";
 import { logBookingEvent } from "@/lib/booking/events";
 import { getSetting } from "@/lib/settings";
-import { riyadhDay, riyadhToDate } from "@/lib/time";
+import { riyadhToDate } from "@/lib/time";
 import { saveImageUpload } from "@/lib/uploads";
 import type { ActionResult } from "@/components/ActionForm";
 
@@ -28,8 +28,8 @@ export async function createRequestAction(_: ActionResult, fd: FormData): Promis
   if (!b) return { error: "الحجز غير موجود" };
   if (!["confirmed", "no_show", "reschedule_requested", "refund_requested"].includes(b.status)) return { error: "لا يمكن تسجيل طلب على حجز بهذه الحالة" };
 
-  // «قبل الموعد بيوم على الأقل» = وصول الطلب قبل يوم الموعد (بتوقيت الرياض).
-  const timing = received >= b.slot_start ? "after_appointment" : riyadhDay(received) < b.day ? "on_time" : "late";
+  // «قبل الموعد بـ 24 ساعة على الأقل» (سياسة الاسترداد والتأجيل).
+  const timing = received >= b.slot_start ? "after_appointment" : received.getTime() <= b.slot_start.getTime() - 24 * 3600_000 ? "on_time" : "late";
 
   let attachment: { path: string; mime: string } | null = null;
   const file = fd.get("attachment");
@@ -50,11 +50,11 @@ export async function createRequestAction(_: ActionResult, fd: FormData): Promis
     await db.updateTable("bookings").set({ status: newStatus, updated_at: new Date() }).where("id", "=", b.id).execute();
   }
   await logBookingEvent(db, { bookingId: b.id, type: `request_${type}`, from: b.status, to: newStatus, actor: { type: "user", id: user.id, name: user.name },
-    note: `طلب ${type === "refund" ? "استرداد" : "تأجيل"} (${timing === "on_time" ? "في الموعد المحدد" : timing === "late" ? "في يوم الموعد" : "بعد الموعد"})` });
+    note: `طلب ${type === "refund" ? "استرداد" : "تأجيل"} (${timing === "on_time" ? "في الموعد المحدد" : timing === "late" ? "قبل الموعد بأقل من 24 ساعة" : "بعد الموعد"})` });
   await audit(user, "request.create", b.reference, { type, timing });
   revalidatePath("/coordinator/requests");
   revalidatePath(`/coordinator/bookings/${b.id}`);
-  return { ok: timing === "on_time" ? "تم تسجيل الطلب." : "تم تسجيل الطلب. وصل متأخرًا، فيحتاج قرارًا من الشيخ أو المنسق." };
+  return { ok: timing === "on_time" ? "تم تسجيل الطلب." : "تم تسجيل الطلب. وصل قبل الموعد بأقل من 24 ساعة: حسب السياسة لا يحق للعميل المطالبة بالمبلغ، والقرار للشيخ أو المنسق." };
 }
 
 export async function decideRequestAction(_: ActionResult, fd: FormData): Promise<ActionResult> {

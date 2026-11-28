@@ -94,9 +94,40 @@ export interface BookingsTable {
   sheikh_at: TsNullable;
   done_at: TsNullable;
   cancelled_at: TsNullable;
+  /** طلب الحجز (عدة مرضى بتحويل واحد)؛ فارغ للحجوزات القديمة */
+  group_id: string | null;
+  /** ملاحظة الحالة لهذه الزيارة — مشفّرة، للمنسق فقط */
+  case_note_enc: string | null;
+  case_note_at: TsNullable;
+  case_note_by: string | null;
   created_at: Generated<Date>;
   confirmed_at: TsNullable;
   updated_at: Generated<Date>;
+}
+export interface BookingGroupsTable {
+  id: Generated<string>;
+  lead_reference: string;
+  contact_phone: string;
+  lang: "ar" | "en";
+  patient_count: number;
+  total_halalas: number;
+  payment_due_at: TsNullable;
+  access_token_enc: string | null;
+  created_at: Generated<Date>;
+}
+export type ReceiptVerdict = "pass" | "review" | "fail" | "unreadable";
+export interface PaymentReceiptsTable {
+  id: Generated<string>;
+  booking_id: string;
+  file_path: string;
+  file_sha256: string;
+  size_bytes: number;
+  uploaded_by: "customer" | "coordinator";
+  uploaded_by_user: string | null;
+  verdict: ReceiptVerdict;
+  checks: ColumnType<unknown, string, string>;
+  extracted: ColumnType<unknown, string, string>;
+  created_at: Generated<Date>;
 }
 export interface PatientsTable {
   id: Generated<string>;
@@ -182,6 +213,8 @@ export interface DB {
   settings: SettingsTable;
   settings_versions: SettingsVersionsTable;
   open_days: OpenDaysTable;
+  booking_groups: BookingGroupsTable;
+  payment_receipts: PaymentReceiptsTable;
   vacations: VacationsTable;
   closures: ClosuresTable;
   announcements: AnnouncementsTable;

@@ -33,6 +33,7 @@ export default async function BookPage() {
         manualPayment={booking.paymentMode !== "online"}
         manualHours={booking.manualPaymentHours}
         holdMinutes={booking.holdMinutes}
+        maxPatients={booking.paymentMode === "online" ? 1 : booking.maxPatientsPerBooking}
       />
     </div>
   );

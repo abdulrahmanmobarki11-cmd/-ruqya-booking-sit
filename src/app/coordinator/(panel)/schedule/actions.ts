@@ -10,7 +10,7 @@ import { flagConflictingBookings } from "@/lib/schedule/recheck";
 import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import type { Anchor, PrayerName, ScheduleConfig } from "@/lib/schedule/types";
 import { formatDayShortAr, riyadhDay } from "@/lib/time";
-import { normalizePhone } from "@/lib/validation";
+import { isValidSaIban, normalizePhone } from "@/lib/validation";
 import { isValidRule, SUPPORT_RULE_SLOTS, type SupportHoursRule } from "@/lib/support-hours";
 import type { ActionResult } from "@/components/ActionForm";
 
@@ -95,6 +95,7 @@ export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): 
     ...current,
     priceHalalas: Math.round(price * 100),
     holdMinutes: num(fd, "holdMinutes"), calendarDays: num(fd, "calendarDays"), reminderHoursBefore: num(fd, "reminderHours"),
+    maxPatientsPerBooking: num(fd, "maxPatients"),
     paymentMode: (fd.get("paymentMode") === "online" ? "online" : "manual_transfer") as "online" | "manual_transfer",
     manualPaymentHours: num(fd, "manualPaymentHours"),
     autoCancelUnpaid: fd.get("autoCancelUnpaid") === "1",
@@ -109,6 +110,7 @@ export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): 
   if (next.holdMinutes < 5 || next.holdMinutes > 60) return { error: "مهلة الحجز المؤقت بين 5 و60 دقيقة" };
   if (next.calendarDays < 7 || next.calendarDays > 120) return { error: "عدد أيام التقويم بين 7 و120" };
   if (next.reminderHoursBefore < 1 || next.reminderHoursBefore > 72) return { error: "مدة التذكير بين 1 و72 ساعة" };
+  if (!Number.isInteger(next.maxPatientsPerBooking) || next.maxPatientsPerBooking < 1 || next.maxPatientsPerBooking > 10) return { error: "عدد المرضى في الطلب الواحد بين 1 و10" };
   if (next.priceHalalas !== current.priceHalalas && fd.get("confirmPrice") !== "1") return { error: "لتغيير السعر يجب تأكيد ذلك صراحة." };
   await saveSetting("booking", next, user.id, str(fd, "note") || undefined);
   await audit(user, "settings.booking", null, { priceChanged: next.priceHalalas !== current.priceHalalas, price: next.priceHalalas });
@@ -127,12 +129,38 @@ export async function saveContactAction(_: ActionResult, fd: FormData): Promise<
   await saveSetting("contact", {
     ...current,
     coordinatorWhatsapp: normalized ?? "", displayPhone: str(fd, "displayPhone").slice(0, 30), email: str(fd, "email").slice(0, 120),
-    bankDetails: String(fd.get("bankDetails") ?? "").trim().slice(0, 500),
     mapUrl: str(fd, "mapUrl").slice(0, 500),
   }, user.id);
   await audit(user, "settings.contact");
   revalidatePath("/coordinator/schedule");
   return { ok: "حُفظت بيانات التواصل." };
+}
+
+/** الحساب البنكي المعتمد وصورة باركوده (تظهر في رسالة الدفع، ويُتحقق بها من الإيصالات). */
+export async function saveBankAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("schedule.manage");
+  const current = await getSetting("bank");
+  const iban = str(fd, "iban").replace(/\s/g, "").toUpperCase();
+  const accountNumber = str(fd, "accountNumber").replace(/\D/g, "");
+  if (iban && !isValidSaIban(iban)) return { error: "رقم الآيبان غير صحيح (يجب أن يكون 24 خانة يبدأ بـ SA وأن يجتاز التحقق)." };
+  if (accountNumber && (accountNumber.length < 8 || accountNumber.length > 30)) return { error: "رقم الحساب غير صالح" };
+  let qrDataUrl = fd.get("removeQr") === "1" ? "" : current.qrDataUrl;
+  const qr = fd.get("qr");
+  if (qr instanceof File && qr.size > 0) {
+    if (qr.size > 400 * 1024) return { error: "صورة الباركود أكبر من 400 كيلوبايت" };
+    const buf = Buffer.from(await qr.arrayBuffer());
+    const mime = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? "image/png"
+      : buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? "image/jpeg" : null;
+    if (!mime) return { error: "صورة الباركود يجب أن تكون PNG أو JPEG" };
+    qrDataUrl = `data:${mime};base64,${buf.toString("base64")}`;
+  }
+  await saveSetting("bank", {
+    bankName: str(fd, "bankName").slice(0, 80), accountName: str(fd, "accountName").slice(0, 160),
+    accountNumber, iban, qrDataUrl,
+  }, user.id, "الحساب البنكي");
+  await audit(user, "settings.bank");
+  revalidatePath("/coordinator/schedule");
+  return { ok: "حُفظ الحساب البنكي. يظهر الآن في رسالة الدفع وصفحة طلب العميل." };
 }
 
 /** ساعات خدمة العملاء على واتساب — منفصلة عن جدول الحجوزات ولا تغيّره. */

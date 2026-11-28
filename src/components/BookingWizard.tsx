@@ -12,10 +12,15 @@ interface SlotInfo { start: string; label: string; available: boolean }
 interface PeriodInfo { key: string; label: string; slots: SlotInfo[] }
 export interface NearestInfo { day: string; dayLabel: string; start: string; timeLabel: string; periodLabel: string }
 interface CheckResult {
+  count: number; totalLabel: string;
+  patients: { returning: boolean; priceLabel: string; discountLabel: string | null }[];
   returning: boolean; gapDays: number; earliestDay: string | null; earliestLabel: string | null;
   preferredPeriod: { key: string; label: string } | null; priceLabel: string; discountLabel: string | null;
   nearest: NearestInfo | null; nearestPreferred: NearestInfo | null;
 }
+
+interface Patient { name: string; age: string; nationalId: string }
+const emptyPatient = (): Patient => ({ name: "", age: "", nationalId: "" });
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const latin = (s: string) => s.replace(/[٠-٩]/g, (c) => String(AR_DIGITS.indexOf(c)));
@@ -38,6 +43,8 @@ export function BookingWizard(props: {
   lang: Lang;
   days: DayInfo[]; generalNearest: NearestInfo | null; serviceName: string; priceLabel: string; policyVersion: string;
   attendanceNotes: string; sessionInfo: string; manualPayment: boolean; manualHours: number; holdMinutes: number;
+  /** أقصى عدد مرضى في الطلب الواحد */
+  maxPatients: number;
 }) {
   const d = t(props.lang);
   const inPeriod = d.inPeriod;
@@ -48,11 +55,12 @@ export function BookingWizard(props: {
   const [day, setDay] = useState<{ day: string; label: string } | null>(null);
   const [periods, setPeriods] = useState<PeriodInfo[] | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
-  const [slot, setSlot] = useState<{ start: string; label: string; periodKey?: string } | null>(null);
-  const [name, setName] = useState("");
+  const [remaining, setRemaining] = useState<number>(Infinity);
+  /** times: أوقات كل المواعيد المتتالية (عند الاختيار من التقويم) */
+  const [slot, setSlot] = useState<{ start: string; label: string; periodKey?: string; times?: string[] } | null>(null);
+  const [patients, setPatients] = useState<Patient[]>([emptyPatient()]);
   const [phone, setPhone] = useState("");
-  const [age, setAge] = useState("");
-  const [nationalId, setNationalId] = useState("");
+  const count = patients.length;
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -82,23 +90,34 @@ export function BookingWizard(props: {
     setErrors((e) => { if (!(k in e)) return e; const n = { ...e }; delete n[k]; return n; });
   }
 
-  function onNationalId(v: string) {
+  function setCount(n: number) {
+    setPatients((ps) => (n > ps.length ? [...ps, ...Array.from({ length: n - ps.length }, emptyPatient)] : ps.slice(0, n)));
+    setErrors({}); setCheck(null); setSlot(null);
+  }
+  function setP(i: number, k: keyof Patient, v: string) {
+    setPatients((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+    clearErr(`p${i}.${k}`);
+  }
+
+  function onNationalId(i: number, v: string) {
     const digits = latin(v).replace(/\D/g, "").slice(0, 10);
     if (digits && digits[0] !== "1" && digits[0] !== "2") {
-      setErrors((e) => ({ ...e, nationalId: d.eIdStart }));
+      setErrors((e) => ({ ...e, [`p${i}.nationalId`]: d.eIdStart }));
       return; // لا يُقبل رقم يبدأ بغير 1 أو 2
     }
-    clearErr("nationalId");
-    setNationalId(digits);
+    setP(i, "nationalId", digits);
   }
 
   function validateDetails() {
     const e: Record<string, string> = {};
-    if (name.trim().split(/\s+/).filter((w) => w.length >= 2).length < 3) e.name = d.eName;
+    patients.forEach((p, i) => {
+      if (p.name.trim().split(/\s+/).filter((w) => w.length >= 2).length < 3) e[`p${i}.name`] = d.eName;
+      const a = Number(latin(p.age));
+      if (p.age.trim() === "" || !Number.isInteger(a) || a < 0 || a > 120) e[`p${i}.age`] = d.eAge;
+      if (!/^[12]\d{9}$/.test(p.nationalId)) e[`p${i}.nationalId`] = d.eId;
+      else if (patients.findIndex((q) => q.nationalId === p.nationalId) !== i) e[`p${i}.nationalId`] = d.eDupId;
+    });
     if (latin(phone).replace(/[^\d+]/g, "").length < 9) e.phone = d.ePhone;
-    const a = Number(latin(age));
-    if (age.trim() === "" || !Number.isInteger(a) || a < 0 || a > 120) e.age = d.eAge;
-    if (!/^[12]\d{9}$/.test(nationalId)) e.nationalId = d.eId;
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -107,9 +126,12 @@ export function BookingWizard(props: {
     if (!validateDetails()) return;
     setChecking(true); setFormError(null);
     try {
-      const res = await fetch("/api/patient-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nationalId }) });
+      const res = await fetch("/api/patient-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nationalIds: patients.map((p) => p.nationalId) }) });
       const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? d.checkError);
+      if (!res.ok) {
+        if (typeof j.patientIndex === "number") setErrors({ [`p${j.patientIndex}.nationalId`]: j.error });
+        throw new Error(j.error ?? d.checkError);
+      }
       setCheck(j); setSlot(null); setDay(null); setPeriods(null); setShowCalendar(false); setStep(1);
     } catch (e) {
       setFormError((e as Error).message);
@@ -132,6 +154,7 @@ export function BookingWizard(props: {
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? d.slotsError);
       setPeriods(j.periods ?? []);
+      setRemaining(typeof j.remaining === "number" ? j.remaining : Infinity);
     } catch (e) {
       setFormError((e as Error).message);
       setPeriods([]);
@@ -147,12 +170,16 @@ export function BookingWizard(props: {
     try {
       const res = await fetch("/api/bookings", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ day: day.day, slotStart: slot.start, name, phone, age: latin(age), nationalId, consent: true, policyVersion: props.policyVersion }),
+        body: JSON.stringify({
+          day: day.day, slotStart: slot.start, phone, consent: true, policyVersion: props.policyVersion,
+          patients: patients.map((p) => ({ name: p.name, age: latin(p.age), nationalId: p.nationalId })),
+        }),
       });
       const j = await res.json();
       if (!res.ok) {
-        if (j.fields) { setErrors(j.fields); if (["name", "phone", "age", "nationalId"].some((k) => j.fields[k])) setStep(0); }
-        if (j.code === "slot_unavailable" || j.code === "too_soon") { setSlot(null); setStep(1); setShowCalendar(true); }
+        if (j.fields) { setErrors(j.fields); if (Object.keys(j.fields).some((k) => k === "phone" || k.startsWith("p"))) setStep(0); }
+        if (j.code === "duplicate_patient" || j.code === "too_many") setStep(0);
+        if (j.code === "slot_unavailable" || j.code === "too_soon" || j.code === "not_enough_slots" || j.code === "day_full") { setSlot(null); setStep(1); setShowCalendar(true); }
         throw new Error(j.error ?? d.genericError);
       }
       window.location.assign(j.redirectUrl);
@@ -171,6 +198,15 @@ export function BookingWizard(props: {
     </div>
   );
   const describedBy = (id: string, hint = false) => [hint ? `${id}-hint` : "", errors[id] ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
+
+  /** يمكن بدء الطلب من هذا الموعد: هو والمواعيد التالية له مباشرة في الفترة نفسها متاحة بعدد المرضى. */
+  const canStart = (p: PeriodInfo, i: number) => count <= remaining && i + count <= p.slots.length && p.slots.slice(i, i + count).every((s) => s.available);
+  const inRun = (p: PeriodInfo, i: number) => {
+    if (!slot || slot.periodKey !== p.key) return false;
+    const k = p.slots.findIndex((s) => s.start === slot.start);
+    return k >= 0 && i >= k && i < k + count;
+  };
+  const timesLabel = slot ? (slot.times && slot.times.length > 1 ? `${slot.times[0]} – ${slot.times.at(-1)}` : slot.label) : "";
 
   const nearestCard = (n: NearestInfo, title: string, preferred: boolean) => (
     <div className={`nearest${preferred ? " nearest-pref" : ""}`}>
@@ -198,22 +234,39 @@ export function BookingWizard(props: {
             <p className="small">{d.nearestNow} <strong>{props.generalNearest.dayLabel} — {props.generalNearest.timeLabel}</strong></p>
           )}
           <p className="small muted">{d.allRequired}</p>
-          {field("name", d.fName,
-            <input id="name" type="text" autoComplete="name" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); clearErr("name"); }}
-              aria-invalid={Boolean(errors.name)} aria-describedby={describedBy("name", true)} required />,
-            d.fNameHint)}
+          <div className="field">
+            <label htmlFor="count">{d.countLabel}</label>
+            <select id="count" value={count} onChange={(e) => setCount(Number(e.target.value))} aria-describedby="count-hint">
+              {Array.from({ length: Math.max(1, props.maxPatients) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <div className="hint" id="count-hint">{d.countHint(props.priceLabel)}</div>
+          </div>
+          {patients.map((p, i) => {
+            const k = (f: string) => `p${i}.${f}`;
+            const fields = (
+              <>
+                {field(k("name"), d.fName,
+                  <input id={k("name")} type="text" autoComplete={i === 0 ? "name" : "off"} value={p.name} maxLength={80} onChange={(e) => setP(i, "name", e.target.value)}
+                    aria-invalid={Boolean(errors[k("name")])} aria-describedby={describedBy(k("name"), true)} required />,
+                  d.fNameHint)}
+                {field(k("age"), d.fAge,
+                  <input id={k("age")} type="text" inputMode="numeric" dir="ltr" value={p.age} maxLength={3}
+                    onChange={(e) => setP(i, "age", latin(e.target.value).replace(/\D/g, "").slice(0, 3))}
+                    aria-invalid={Boolean(errors[k("age")])} aria-describedby={describedBy(k("age"))} required />)}
+                {field(k("nationalId"), d.fId,
+                  <input id={k("nationalId")} type="text" inputMode="numeric" dir="ltr" autoComplete="off" value={p.nationalId} maxLength={10}
+                    onChange={(e) => onNationalId(i, e.target.value)} aria-invalid={Boolean(errors[k("nationalId")])} aria-describedby={describedBy(k("nationalId"), true)} required />,
+                  d.fIdHint(p.nationalId.length))}
+              </>
+            );
+            return count > 1
+              ? <fieldset key={i} className="patient-box"><legend>{d.patientN(i + 1)}</legend>{fields}</fieldset>
+              : <div key={i}>{fields}</div>;
+          })}
           {field("phone", d.fPhone,
             <input id="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" placeholder="05XXXXXXXX" value={phone} maxLength={20}
               onChange={(e) => { setPhone(e.target.value); clearErr("phone"); }} aria-invalid={Boolean(errors.phone)} aria-describedby={describedBy("phone", true)} required />,
-            d.fPhoneHint)}
-          {field("age", d.fAge,
-            <input id="age" type="text" inputMode="numeric" dir="ltr" value={age} maxLength={3}
-              onChange={(e) => { setAge(latin(e.target.value).replace(/\D/g, "").slice(0, 3)); clearErr("age"); }}
-              aria-invalid={Boolean(errors.age)} aria-describedby={describedBy("age")} required />)}
-          {field("nationalId", d.fId,
-            <input id="nationalId" type="text" inputMode="numeric" dir="ltr" autoComplete="off" value={nationalId} maxLength={10}
-              onChange={(e) => onNationalId(e.target.value)} aria-invalid={Boolean(errors.nationalId)} aria-describedby={describedBy("nationalId", true)} required />,
-            d.fIdHint(nationalId.length))}
+            count > 1 ? d.fPhoneHintGroup : d.fPhoneHint)}
           <button type="submit" className="btn btn-block" disabled={checking} aria-busy={checking}>{checking ? d.checking : d.continueToSlot}</button>
         </form>
       )}
@@ -221,7 +274,7 @@ export function BookingWizard(props: {
       {step === 1 && check && (
         <section aria-labelledby="h-slot">
           <h2 id="h-slot" ref={headingRef} tabIndex={-1}>{d.pickTitle}</h2>
-          <p className="small">{d.patient}: <strong>{name}</strong> · <button type="button" className="linklike" onClick={() => setStep(0)}>{d.editDetails}</button></p>
+          <p className="small">{count > 1 ? d.patientsTitle : d.patient}: <strong>{patients.map((p) => p.name).join(count > 1 ? (props.lang === "en" ? ", " : "، ") : "")}</strong> · <button type="button" className="linklike" onClick={() => setStep(0)}>{d.editDetails}</button></p>
 
           {check.earliestLabel && (
             <div className="alert alert-info small">{d.gapNote(check.gapDays, check.earliestLabel)}</div>
@@ -232,6 +285,7 @@ export function BookingWizard(props: {
             </div>
           )}
 
+          {count > 1 && <div className="alert alert-info small">{d.runNote(count)}</div>}
           <div className="stack">
             {pref && check.nearestPreferred && nearestCard(check.nearestPreferred, d.nearestIn(inPeriod(pref.label)), true)}
             {check.nearest && (!check.nearestPreferred || check.nearest.start !== check.nearestPreferred.start) &&
@@ -256,8 +310,9 @@ export function BookingWizard(props: {
                       {Array.from({ length: pad }).map((_, i) => <div className="cal-empty" key={`e${i}`} />)}
                       {m.days.map((x) => {
                         const early = tooEarly(x.day);
-                        const open = x.state === "open" && !early;
-                        const lbl = early && x.state === "open" ? d.notForYou : open ? d.nAvailable(x.available) : d.dayState[x.state];
+                        const enough = x.available >= count;
+                        const open = x.state === "open" && !early && enough;
+                        const lbl = early && x.state === "open" ? d.notForYou : open ? d.nAvailable(x.available) : x.state === "open" && !enough ? d.notEnough : d.dayState[x.state];
                         return (
                           <button key={x.day} type="button" className={`cal-day ${early ? "vacation" : x.state}${day?.day === x.day ? " selected" : ""}`}
                             disabled={!open} onClick={() => open && pickDay(x)} aria-label={`${x.label} — ${lbl}`}>
@@ -283,17 +338,22 @@ export function BookingWizard(props: {
                     <div className="period" key={p.key}>
                       <h3>{p.label} {pref?.key === p.key && <span className="badge badge-pref"><PrefIcon /> {d.prefBadge}</span>}</h3>
                       <div className="slots">
-                        {p.slots.map((s) => (
-                          <button key={s.start} type="button" className="slot" disabled={!s.available}
-                            aria-pressed={slot?.start === s.start} onClick={() => setSlot({ start: s.start, label: s.label, periodKey: p.key })}
-                            aria-label={`${s.label}${s.available ? "" : d.unavailable}`}>{s.label}</button>
-                        ))}
+                        {p.slots.map((s, i) => {
+                          const ok = canStart(p, i);
+                          return (
+                            <button key={s.start} type="button" className={`slot${inRun(p, i) && slot?.start !== s.start ? " in-run" : ""}`} disabled={!ok}
+                              aria-pressed={slot?.start === s.start}
+                              onClick={() => setSlot({ start: s.start, label: s.label, periodKey: p.key, times: p.slots.slice(i, i + count).map((x) => x.label) })}
+                              aria-label={`${s.label}${ok ? (count > 1 ? ` — ${d.consecutive(count)}` : "") : d.unavailable}`}>{s.label}</button>
+                          );
+                        })}
                       </div>
                     </div>
                   ))}
-                  {periods && periods.length > 0 && periods.every((p) => p.slots.every((s) => !s.available)) && (
-                    <div className="alert alert-warning">{d.dayFull}</div>
+                  {periods && periods.length > 0 && periods.every((p) => p.slots.every((s, i) => !canStart(p, i))) && (
+                    <div className="alert alert-warning">{count > 1 ? d.noRunDay(count) : d.dayFull}</div>
                   )}
+                  {slot && count > 1 && slot.times && <p className="small" role="status">{d.runChosen(slot.times.join(props.lang === "en" ? ", " : "، "))}</p>}
                   <button type="button" className="btn btn-block" disabled={!slot} onClick={() => setStep(2)} style={{ marginTop: 8 }}>{d.continue}</button>
                 </div>
               )}
@@ -310,14 +370,28 @@ export function BookingWizard(props: {
             <tbody>
               <tr><th scope="row">{d.service}</th><td>{props.serviceName}</td></tr>
               <tr><th scope="row">{d.date}</th><td>{day.label}</td></tr>
-              <tr><th scope="row">{d.time}</th><td>{slot.label} {d.ksaTime}</td></tr>
-              <tr><th scope="row">{d.patient}</th><td>{name}</td></tr>
-              <tr><th scope="row">{d.age}</th><td>{age}</td></tr>
-              <tr><th scope="row">{d.idLabel}</th><td dir="ltr" style={{ textAlign: "end" }}>{nationalId}</td></tr>
+              <tr><th scope="row">{d.time}</th><td>{timesLabel} {d.ksaTime}{count > 1 && <div className="small muted">{d.consecutive(count)}</div>}</td></tr>
               <tr><th scope="row">{d.phoneWa}</th><td dir="ltr" style={{ textAlign: "end" }}>{phone}</td></tr>
-              <tr className="total"><th scope="row">{d.amount}</th><td>{check?.priceLabel ?? props.priceLabel}{check?.discountLabel && <span className="small muted"> {d.afterDiscount(check.discountLabel)}</span>}</td></tr>
             </tbody>
           </table>
+          <h3 style={{ marginTop: 16 }}>{count > 1 ? `${d.patientsTitle} (${count})` : d.patient}</h3>
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>#</th><th>{d.patient}</th><th>{d.age}</th><th>{d.idLabel}</th>{count > 1 && slot.times && <th>{d.time}</th>}<th>{d.amount}</th></tr></thead>
+              <tbody>
+                {patients.map((p, i) => (
+                  <tr key={i}>
+                    <td>{i + 1}</td><td>{p.name}</td><td>{p.age}</td><td dir="ltr">{p.nationalId}</td>
+                    {count > 1 && slot.times && <td>{slot.times[i]}</td>}
+                    <td>{check?.patients[i]?.priceLabel ?? props.priceLabel}{check?.patients[i]?.discountLabel && <span className="small muted"> {d.afterDiscount(check.patients[i].discountLabel!)}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <table className="summary"><tbody>
+            <tr className="total"><th scope="row">{count > 1 ? d.totalAmount : d.amount}</th><td>{check?.totalLabel ?? props.priceLabel}</td></tr>
+          </tbody></table>
           {pref && slot.periodKey && slot.periodKey !== pref.key && (
             <div className="alert alert-pref small"><PrefIcon /> {d.prefReminder(inPeriod(pref.label))}</div>
           )}

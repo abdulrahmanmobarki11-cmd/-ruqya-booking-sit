@@ -3,6 +3,9 @@ import { fmtDay, fmtSar, fmtTime, fmtWhen, type Lang } from "@/lib/i18n/format";
 export interface TemplateVars {
   service: string; reference: string; date: string; time: string; amount: string; contact: string;
   name: string; attendance: string; deadline: string; bank: string; link: string; location: string;
+  /** سعر الجلسة الواحدة، وقائمة المرضى في الطلب، وبيانات الحساب البنكي ورابط رفع الإيصال */
+  price: string; patients: string; bankName: string; accountName: string; accountNumber: string; iban: string;
+  hours: string; receiptLink: string;
 }
 
 export function renderTemplate(tpl: string, vars: Partial<TemplateVars>): string {
@@ -15,19 +18,26 @@ export const SAMPLE_VARS_EN: TemplateVars = {
   attendance: "• Please arrive 15 minutes before your appointment.\n• Please do not be more than 15 minutes late.",
   deadline: "Saturday, 5 December, 10:30 PM (Saudi Arabia time)", bank: "Bank transfer details:\nBank: …\nIBAN: SA…", link: "https://example.com/book",
   location: "https://maps.app.goo.gl/…",
+  price: "SAR 150", patients: "1) Mohammed Abdullah Ahmed — 7:40 PM\n2) Abdullah Mohammed Ahmed — 7:50 PM", bankName: "Al Rajhi Bank",
+  accountName: "…", accountNumber: "…", iban: "SA…", hours: "6", receiptLink: "https://example.com/booking/status?…",
 };
 
 export function bookingVars(
   b: { reference: string; day: string; slot_start: Date; price_halalas: number; customer_name?: string; payment_due_at?: Date | null },
-  service: string, contact: string, extra: { attendance?: string; bank?: string; link?: string; location?: string } = {}, lang: Lang = "ar",
+  service: string, contact: string,
+  extra: Partial<Pick<TemplateVars, "attendance" | "bank" | "link" | "location" | "price" | "patients" | "bankName" | "accountName" | "accountNumber" | "iban" | "hours" | "receiptLink">> & { amountHalalas?: number } = {},
+  lang: Lang = "ar",
 ): TemplateVars {
   return {
     service, reference: b.reference, date: fmtDay(b.day, lang), time: fmtTime(b.slot_start, lang),
-    amount: fmtSar(b.price_halalas, lang), contact: contact || "—",
+    amount: fmtSar(extra.amountHalalas ?? b.price_halalas, lang), contact: contact || "—",
     name: b.customer_name ?? "", attendance: extra.attendance ?? "",
     deadline: b.payment_due_at ? `${fmtWhen(b.payment_due_at, lang)} ${lang === "ar" ? "(بتوقيت السعودية)" : "(Saudi Arabia time)"}` : "—",
     bank: extra.bank ? `${lang === "ar" ? "بيانات التحويل" : "Bank transfer details"}:\n${extra.bank}` : "", link: extra.link ?? "",
     location: extra.location || "—",
+    price: extra.price ?? fmtSar(b.price_halalas, lang), patients: extra.patients ?? "",
+    bankName: extra.bankName ?? "", accountName: extra.accountName ?? "", accountNumber: extra.accountNumber ?? "", iban: extra.iban ?? "",
+    hours: extra.hours ?? "", receiptLink: extra.receiptLink ?? "",
   };
 }
 
@@ -42,4 +52,6 @@ export const SAMPLE_VARS: TemplateVars = {
   name: "محمد عبدالله أحمد", attendance: "• يُرجى الحضور قبل موعدك بربع ساعة.\n• يُرجى عدم التأخر عن موعدك أكثر من 15 دقيقة.",
   deadline: "السبت، 5 ديسمبر 2026 10:30 م (بتوقيت السعودية)", bank: "بيانات التحويل:\nالبنك: …\nالآيبان: SA…", link: "https://example.com/book",
   location: "https://maps.app.goo.gl/…",
+  price: "150 ريال", patients: "1) محمد عبدالله أحمد — 7:40 مساءً\n2) عبدالله محمد أحمد — 7:50 مساءً", bankName: "بنك الراجحي",
+  accountName: "…", accountNumber: "…", iban: "SA…", hours: "6", receiptLink: "https://example.com/booking/status?…",
 };

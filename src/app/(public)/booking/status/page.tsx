@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { db } from "@/lib/db";
-import { getBookingForCustomer, MANUAL_PROVIDER } from "@/lib/booking/service";
+import { getBookingForCustomer, groupBookingsOf, MANUAL_PROVIDER } from "@/lib/booking/service";
+import { buildBookingMessage } from "@/lib/notifications/notify";
+import { receiptsFor } from "@/lib/payments/receipts";
 import { waLink } from "@/lib/notifications/templates";
 import { MapButton } from "@/components/MapButton";
 import { contentFor } from "@/lib/i18n/content";
@@ -52,7 +54,9 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
     redirect(`/payment/failed?reason=${encodeURIComponent(b.cancel_reason ?? "payment_failed")}`);
   }
 
-  const [rawContent, contact] = await Promise.all([getSetting("content"), getSetting("contact")]);
+  const [rawContent, contact, bank, members] = await Promise.all([getSetting("content"), getSetting("contact"), getSetting("bank"), groupBookingsOf(b)]);
+  const multi = members.length > 1;
+  const total = members.filter((m) => m.status === b!.status).reduce((a, m) => a + m.price_halalas, 0);
   const content = contentFor(rawContent, lang);
   const confirmed = ["confirmed", "completed"].includes(b.status);
   const waText = d.waCoordinatorText(b.reference, fmtDay(b.day, lang), fmtTime(b.slot_start, lang));
@@ -63,10 +67,19 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
       <tbody>
         <tr><th scope="row">{d.reference}</th><td><strong dir="ltr">{b.reference}</strong></td></tr>
         <tr><th scope="row">{d.service}</th><td>{content.serviceName}</td></tr>
-        <tr><th scope="row">{d.patient}</th><td>{b.customer_name}</td></tr>
+        {!multi && <tr><th scope="row">{d.patient}</th><td>{b.customer_name}</td></tr>}
         <tr><th scope="row">{d.date}</th><td>{fmtDay(b.day, lang)}</td></tr>
-        <tr><th scope="row">{d.time}</th><td>{fmtTime(b.slot_start, lang)} {d.ksaTime}</td></tr>
-        <tr><th scope="row">{d.amount}</th><td>{fmtSar(b.price_halalas, lang)}</td></tr>
+        {multi ? (
+          <tr><th scope="row">{d.patientsTitle} ({members.length})</th><td>
+            <ol style={{ margin: 0, paddingInlineStart: "1.2em" }}>
+              {members.map((m) => <li key={m.id}>{m.customer_name} — {fmtTime(m.slot_start, lang)}{m.status !== b!.status && <span className="small muted"> ({d.bookingStatusAr[m.status]})</span>}</li>)}
+            </ol>
+            <div className="small muted">{d.ksaTime}</div>
+          </td></tr>
+        ) : (
+          <tr><th scope="row">{d.time}</th><td>{fmtTime(b.slot_start, lang)} {d.ksaTime}</td></tr>
+        )}
+        <tr><th scope="row">{multi ? d.totalAmount : d.amount}</th><td>{fmtSar(multi ? total : b.price_halalas, lang)}</td></tr>
         <tr><th scope="row">{d.bookingStatus}</th><td>{pendingManual ? d.pendingUnconfirmed : d.bookingStatusAr[b.status]}</td></tr>
         {!pendingManual && <tr><th scope="row">{d.paymentStatus}</th><td>{d.paymentStatusAr[b.payment_status]}</td></tr>}
       </tbody>
@@ -83,10 +96,13 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
   );
 
   if (pendingManual) {
+    const [payMsg, receipts] = await Promise.all([buildBookingMessage(members[0], "payment_request"), receiptsFor(b.id)]);
+    const notice = sp.receipt ? d.receiptMsg[sp.receipt] : null;
+    const bankReady = Boolean(bank.accountName && (bank.iban || bank.accountNumber));
     return (
       <div className="narrow" style={{ margin: "0 auto" }}>
         <div className="card">
-          <AutoRefresh seconds={30} />
+          <AutoRefresh seconds={120} />
           <div className="alert alert-warning">
             <strong>{d.receivedStrong}</strong><br />
             {d.receivedBody}
@@ -94,6 +110,44 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
           </div>
           <h1>{d.requestTitle}</h1>
           {details}
+        </div>
+
+        <section className="card" aria-labelledby="pay-title">
+          <h2 id="pay-title">{d.payTitle}</h2>
+          {bankReady ? (
+            <>
+              {bank.qrDataUrl && (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- صورة مضمّنة من الإعدادات */}
+                  <img className="bank-qr" src={bank.qrDataUrl} alt={d.bankQrAlt} />
+                  <p style={{ textAlign: "center", marginTop: 0 }}><a href={bank.qrDataUrl} download="bank-qr.png" className="small">{d.bankQrDownload}</a></p>
+                </>
+              )}
+              <h3>{d.payMsgTitle}</h3>
+              <pre className="pay-msg" dir={lang === "en" ? "ltr" : "rtl"}>{payMsg.body}</pre>
+            </>
+          ) : (
+            <div className="alert alert-info">{d.bankMissing}</div>
+          )}
+        </section>
+
+        <section className="card" id="receipt" aria-labelledby="receipt-title">
+          <h2 id="receipt-title">{d.receiptTitle}</h2>
+          {notice && <div className={`alert ${sp.receipt === "ok" || sp.receipt === "dup" ? "alert-success" : "alert-danger"}`} role="status">{notice}</div>}
+          {receipts.length > 0 && <p><strong>{d.receiptCount(receipts.length)}</strong></p>}
+          <form className="receipt-form" method="post" action="/api/receipts" encType="multipart/form-data">
+            <input type="hidden" name="ref" value={ref} />
+            <input type="hidden" name="t" value={t} />
+            <div className="field">
+              <label htmlFor="file">{d.receiptTitle} (PDF)</label>
+              <input id="file" name="file" type="file" accept="application/pdf,.pdf" required aria-describedby="file-hint" />
+              <div className="hint" id="file-hint">{d.receiptHint}</div>
+            </div>
+            <button className="btn btn-block" type="submit">{d.receiptBtn}</button>
+          </form>
+        </section>
+
+        <div className="card">
           {attendance}
           {mapButton}
           {waButton}

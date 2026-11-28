@@ -9,7 +9,7 @@ import { BOOKING_STATUS_AR } from "@/lib/booking/statuses";
 import { formatDateTimeAr, formatDayShortAr, formatTimeAr } from "@/lib/time";
 import { decideRequestAction } from "./actions";
 
-const TIMING = { on_time: ["قبل الموعد بيوم أو أكثر", "badge-success"], late: ["في يوم الموعد — يحتاج قرارًا", "badge-warning"], after_appointment: ["بعد الموعد / عدم حضور — يحتاج قرارًا", "badge-danger"] } as const;
+const TIMING = { on_time: ["قبل الموعد بـ 24 ساعة أو أكثر", "badge-success"], late: ["قبل الموعد بأقل من 24 ساعة — يحتاج قرارًا", "badge-warning"], after_appointment: ["بعد الموعد / عدم حضور — يحتاج قرارًا", "badge-danger"] } as const;
 
 export default async function Requests({ searchParams }: { searchParams: Promise<{ all?: string; notice?: string }> }) {
   await requireUser("requests.manage");
@@ -50,7 +50,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
           ) : (
             <ActionForm action={decideRequestAction}>
               <input type="hidden" name="id" value={r.id} />
-              {r.timing !== "on_time" && <div className="alert alert-warning small">الطلب وصل {r.timing === "late" ? "في يوم الموعد" : "بعد الموعد"}. القبول يُسجَّل استثناءً لعذر، بقرار الشيخ أو المنسق.</div>}
+              {r.timing !== "on_time" && <div className="alert alert-warning small">الطلب وصل {r.timing === "late" ? "قبل الموعد بأقل من 24 ساعة" : "بعد الموعد"}، فلا يحق للعميل المطالبة بالمبلغ حسب السياسة. أي قبول يُسجَّل استثناءً بقرار الشيخ أو المنسق.</div>}
               {r.type === "reschedule" && <label className="checkbox small" style={{ marginBottom: 8 }}><input type="checkbox" name="reopenOldSlot" value="1" defaultChecked /> فتح الموعد السابق مباشرة ليظهر متاحًا للعملاء (إن ألغيته تفتحه لاحقًا من التقويم)</label>}
               {r.type === "reschedule" && <SlotPicker idPrefix={r.id} days={openDays.map((d) => ({ day: d.day, label: `${formatDayShortAr(d.day)} (${d.available} متاح)` }))} />}
               <div className="field"><label htmlFor={`n-${r.id}`}>ملاحظة القرار</label><input id={`n-${r.id}`} name="note" type="text" maxLength={500} required /></div>

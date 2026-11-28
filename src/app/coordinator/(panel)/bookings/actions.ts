@@ -10,6 +10,7 @@ import { logBookingEvent } from "@/lib/booking/events";
 import { MANUAL_TRANSITIONS, BOOKING_STATUS_AR } from "@/lib/booking/statuses";
 import type { BookingStatus } from "@/lib/db/schema";
 import { notifyBooking } from "@/lib/notifications/notify";
+import { setCaseNote } from "@/lib/booking/case-note";
 import type { ActionResult } from "@/components/ActionForm";
 
 const statusSchema = z.object({
@@ -81,7 +82,7 @@ export async function anonymizeAction(_: ActionResult, fd: FormData): Promise<Ac
   if (["pending_payment", "confirmed", "reschedule_requested", "refund_requested"].includes(b.status) && b.slot_end > new Date()) {
     return { error: "لا يمكن حذف بيانات حجز نشط قادم. ألغِه أولًا." };
   }
-  await db.updateTable("bookings").set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, anonymized_at: new Date() }).where("id", "=", id).execute();
+  await db.updateTable("bookings").set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, case_note_enc: null, anonymized_at: new Date() }).where("id", "=", id).execute();
   await db.updateTable("notifications").set({ body: "[محذوف]" }).where("booking_id", "=", id).execute();
   // ملف المريض يُحذف إن لم يبق له حجز غير محذوف البيانات
   const pid = (await db.selectFrom("bookings").select("patient_id").where("id", "=", id).executeTakeFirst())?.patient_id;
@@ -94,4 +95,17 @@ export async function anonymizeAction(_: ActionResult, fd: FormData): Promise<Ac
   await audit(user, "privacy.anonymize", b.reference);
   revalidatePath(`/coordinator/bookings/${id}`);
   return { ok: "تم حذف البيانات الشخصية لهذا الحجز." };
+}
+
+/** ملاحظة الحالة لزيارة (مشفّرة). لا يُسجَّل نصها في سجل التدقيق. */
+export async function saveCaseNoteAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser("bookings.manage");
+  const id = String(fd.get("id") ?? "");
+  if (!z.string().uuid().safeParse(id).success) return { error: "بيانات غير صالحة" };
+  const note = String(fd.get("note") ?? "");
+  await setCaseNote(id, note, user.id);
+  await audit(user, "booking.case_note", id, { cleared: !note.trim() });
+  revalidatePath(`/coordinator/bookings/${id}`);
+  revalidatePath("/coordinator/today");
+  return { ok: "حُفظت الملاحظة." };
 }

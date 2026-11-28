@@ -44,3 +44,17 @@ export function decrypt(token: string): string {
   d.setAuthTag(Buffer.from(tag, "base64url"));
   return Buffer.concat([d.update(Buffer.from(data, "base64url")), d.final()]).toString("utf8");
 }
+
+/** تشفير ملف كامل (مثل إيصال تحويل) قبل حفظه على القرص: iv(12) + tag(16) + data. */
+export function encryptBuffer(plain: Buffer): Buffer {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", encKey(), iv);
+  const data = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), data]);
+}
+export function decryptBuffer(blob: Buffer): Buffer {
+  const d = crypto.createDecipheriv("aes-256-gcm", encKey(), blob.subarray(0, 12));
+  d.setAuthTag(blob.subarray(12, 28));
+  return Buffer.concat([d.update(blob.subarray(28)), d.final()]);
+}
+export function sha256Buffer(b: Buffer) { return crypto.createHash("sha256").update(b).digest("hex"); }

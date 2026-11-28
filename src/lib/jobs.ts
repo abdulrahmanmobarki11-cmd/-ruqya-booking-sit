@@ -58,7 +58,7 @@ export async function runTick() {
   const privacy = await getSetting("privacy");
   if (privacy.anonymizeAfterDays > 0) {
     const res = await db.updateTable("bookings")
-      .set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, anonymized_at: new Date() })
+      .set({ customer_name: "—", customer_phone: "—", patient_age: null, national_id_enc: null, national_id_hash: null, case_note_enc: null, anonymized_at: new Date() })
       .where("anonymized_at", "is", null)
       .where("slot_end", "<", sql<Date>`now() - make_interval(days => ${privacy.anonymizeAfterDays})`)
       .where("status", "in", ["completed", "cancelled", "no_show"])
