@@ -278,6 +278,8 @@ describe("ملف المريض والفاصل بين الزيارات", () => {
   async function openDays(...ds: string[]) { for (const d of ds) await getDb().insertInto("open_days").values({ day: d }).onConflict((oc) => oc.column("day").doNothing()).execute(); }
   const firstFree = async (d: string) => (await getDaySlots(d)).slots.find((x) => x.state === "available")!;
   const d0 = () => nextWorkday(2);
+  // السبت لا يُفتح للحجز: نتجاوزه في الأيام المحسوبة بالإزاحة
+  const addNoSat = (d: string, n: number) => { let x = add(d, n); while (weekday(x) === 6) x = add(x, 1); return x; };
 
   it("يُنشأ ملف المريض عند أول حجز، ويُمنع حجز آخر قبل 13 يومًا", async () => {
     const a = d0(), b = add(a, 7), c = add(a, 14);
@@ -290,7 +292,7 @@ describe("ملف المريض والفاصل بين الزيارات", () => {
   });
 
   it("الإلغاء وعدم الحضور لا يحتسبان زيارة", async () => {
-    const a = d0(), b = add(a, 3);
+    const a = d0(), b = addNoSat(a, 3);
     await openDays(a, b);
     await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
     const bk = await getDb().selectFrom("bookings").select("id").executeTakeFirstOrThrow();
@@ -313,7 +315,7 @@ describe("ملف المريض والفاصل بين الزيارات", () => {
   });
 
   it("السماح بحجز مرة واحدة خارج القاعدة يُستهلك بعد استخدامه", async () => {
-    const a = d0(), b = add(a, 2), c = add(a, 4);
+    const a = d0(), b = addNoSat(a, 2), c = addNoSat(b, 2);
     await openDays(a, b, c);
     await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
     await getDb().updateTable("patients").set({ allow_once: true }).execute();

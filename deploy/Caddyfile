@@ -1,0 +1,10 @@
+# Caddy: يصدر شهادة HTTPS تلقائيًا للنطاق ويجددها، ويحوّل الطلبات إلى الموقع.
+{$DOMAIN} {
+	encode zstd gzip
+	# حجم رفع الإيصالات (PDF حتى 5 ميجابايت)
+	request_body {
+		max_size 8MB
+	}
+	header -Server
+	reverse_proxy app:3000
+}

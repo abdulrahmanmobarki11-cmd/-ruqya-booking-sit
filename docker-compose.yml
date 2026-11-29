@@ -1,0 +1,94 @@
+# تشغيل المنصة كاملة على خادم واحد مستقل:
+#   الموقع + PostgreSQL + Caddy (HTTPS تلقائي) + المهام الدورية + نسخ احتياطي يومي.
+# الإعدادات في ملف .env بجانب هذا الملف (يُنشئه deploy/setup.sh من deploy/server.env.example). التفاصيل في DEPLOY.md
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ruqya
+      POSTGRES_DB: ruqya
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ruqya -d ruqya"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: ruqya-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://ruqya:${POSTGRES_PASSWORD}@db:5432/ruqya
+      APP_URL: https://${DOMAIN:?DOMAIN is required in .env}
+      UPLOADS_DIR: /app/storage/uploads
+      TRUSTED_PROXY_HOPS: "1"
+    volumes:
+      - uploads:/app/storage/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # المهام الدورية كل 5 دقائق: التذكيرات، ومطابقة الدفعات، وتحرير المواعيد المؤقتة، وملخص المواقيت الأسبوعي
+  cron:
+    image: alpine:3.20
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?CRON_SECRET is required in .env}
+    command:
+      - sh
+      - -c
+      - |
+        sleep 60
+        while true; do
+          wget -q -O /dev/null --header="Authorization: Bearer $$CRON_SECRET" http://app:3000/api/cron/tick || echo "cron: call failed"
+          sleep 300
+        done
+    depends_on:
+      - app
+
+  # نسخة احتياطية يومية لقاعدة البيانات في مجلد ./backups على الخادم (تُحفظ آخر 14 نسخة)
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          pg_dump -h db -U ruqya -d ruqya -Fc -f /backups/ruqya-$$(date +%Y%m%d-%H%M).dump && echo "backup: done"
+          ls -1t /backups/*.dump 2>/dev/null | tail -n +15 | xargs -r rm -f
+          sleep 86400
+        done
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dbdata:
+  uploads:
+  caddy_data:
+  caddy_config:

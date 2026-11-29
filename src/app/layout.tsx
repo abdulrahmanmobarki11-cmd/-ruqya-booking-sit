@@ -9,6 +9,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: name, template: `%s | ${name}` },
     description: en ? "Book an individual Ruqyah session with Sheikh Alaa Al-Mubaraki." : "حجز موعد جلسة الرقية الشرعية الفردية مع الشيخ علاء المباركي.",
+    // أثناء التجربة: إخفاء الموقع عن محركات البحث
+    ...(process.env.SITE_NOINDEX === "true" ? { robots: { index: false, follow: false } } : {}),
   };
 }
 // viewportFit: cover ← احترام حواف آيفون (الشريط السفلي في لوحة المنسق)
