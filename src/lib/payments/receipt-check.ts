@@ -157,7 +157,7 @@ export function analyzeFacts(f: PdfFacts, exp: ReceiptExpectation): ReceiptAnaly
     const tails = [iban.slice(-4), acc.slice(-4)].filter((x) => x.length === 4);
     const masked = tails.some((t) => new RegExp(`[*Xx•●·]{2,}\\d{0,6}${t}`).test(compact));
     if (masked) checks.push({ key: "account", status: "warn", note: "الحساب المستفيد مخفي جزئيًا في الإيصال، وآخر 4 أرقام تطابق الحساب المعتمد. تحقق من وصول المبلغ." });
-    else checks.push({ key: "account", status: "fail", note: `لم يُعثر على آيبان أو رقم الحساب المعتمد في الإيصال${ibans.length ? ` (ظهر: ${ibans.map(maskTail).join("، ")})` : ""}. قد يكون التحويل لحساب آخر.` });
+    else checks.push({ key: "account", status: "fail", note: `لم يُعثر على آيبان أو رقم الحساب المعتمد في الإيصال${ibans.length ? " (ظهر آيبان آخر)" : ""}. قد يكون التحويل لحساب آخر.` });
   }
 
   // 2) المبلغ

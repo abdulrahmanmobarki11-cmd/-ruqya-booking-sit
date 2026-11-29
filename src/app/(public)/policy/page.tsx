@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/seo";
 import { Prose } from "@/components/Prose";
 import { getPublicContent } from "@/lib/content";
 import { contentFor } from "@/lib/i18n/content";
@@ -8,7 +9,7 @@ import { fmtSar } from "@/lib/i18n/format";
 import { getSetting } from "@/lib/settings";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: t(await getLang()).policyTitle };
+  return pageMeta("/policy", await getLang());
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {

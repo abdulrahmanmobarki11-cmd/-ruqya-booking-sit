@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/seo";
 import { Announcements } from "@/components/Announcements";
 import { BookingWizard } from "@/components/BookingWizard";
 import { getCalendar } from "@/lib/booking/availability";
@@ -9,7 +10,7 @@ import { getLang } from "@/lib/i18n/locale";
 import { getSetting } from "@/lib/settings";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: t(await getLang()).bookTitle };
+  return pageMeta("/book", await getLang());
 }
 
 export default async function BookPage() {

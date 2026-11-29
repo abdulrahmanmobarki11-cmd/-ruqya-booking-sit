@@ -2,13 +2,19 @@ import "server-only";
 
 export const isProduction = process.env.NODE_ENV === "production";
 
-export function appUrl(): string {
-  const url = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+import { siteConfig } from "@/lib/site";
+
+function mustBeHttps(url: string, name: string) {
   if (isProduction && !url.startsWith("https://") && process.env.ALLOW_INSECURE_APP_URL !== "true") {
-    throw new Error("APP_URL يجب أن يبدأ بـ https:// في بيئة الإنتاج");
+    throw new Error(`${name} يجب أن يبدأ بـ https:// في بيئة الإنتاج`);
   }
   return url;
 }
+/** رابط واجهة العميل العام (PUBLIC_SITE_URL، أو APP_URL للتوافق مع الإعداد السابق). */
+export function appUrl(): string { return mustBeHttps(siteConfig().pub, "PUBLIC_SITE_URL"); }
+export const publicUrl = appUrl;
+/** رابط واجهة المنسق (COORDINATOR_SITE_URL، وإلا نفس رابط العميل مع /coordinator). */
+export function coordinatorUrl(): string { return mustBeHttps(siteConfig().coord, "COORDINATOR_SITE_URL"); }
 
 /** حالة التكاملات (قيم منطقية فقط — لا تُعرض الأسرار أبدًا). */
 export function integrationStatus() {

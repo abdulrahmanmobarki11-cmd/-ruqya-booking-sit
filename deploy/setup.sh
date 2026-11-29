@@ -21,13 +21,20 @@ if [ ! -f .env ]; then
   say "إنشاء ملف الإعدادات .env"
   cp deploy/server.env.example .env
   chmod 600 .env
-  read -rp "النطاق (مثل booking.example.com) — اتركه فارغًا لاستخدام عنوان الخادم مؤقتًا: " DOMAIN_IN
+  read -rp "نطاق واجهة العميل (مثل booking.example.com) — اتركه فارغًا لاستخدام عنوان الخادم مؤقتًا: " DOMAIN_IN
   if [ -z "${DOMAIN_IN}" ]; then
     IP="$(curl -fsS https://ifconfig.me || true)"
     if [ -z "${IP}" ]; then echo "تعذّر معرفة عنوان الخادم؛ اكتب النطاق يدويًا في .env ثم أعد التشغيل."; exit 1; fi
     DOMAIN_IN="${IP}.sslip.io"
   fi
   set_kv DOMAIN "${DOMAIN_IN}"
+  case "${DOMAIN_IN}" in
+    *.sslip.io) SUGGEST="coordinator.${DOMAIN_IN}" ;;
+    *.*.*) SUGGEST="coordinator.${DOMAIN_IN#*.}" ;;
+    *) SUGGEST="coordinator.${DOMAIN_IN}" ;;
+  esac
+  read -rp "نطاق واجهة المنسق [${SUGGEST}]: " COORD_IN
+  set_kv COORDINATOR_DOMAIN "${COORD_IN:-$SUGGEST}"
   set_kv POSTGRES_PASSWORD "$(openssl rand -hex 24)"
   set_kv APP_ENCRYPTION_KEY "$(openssl rand -base64 32)"
   set_kv CRON_SECRET "$(openssl rand -hex 32)"
@@ -39,10 +46,11 @@ say "بناء الموقع وتشغيله (قد يستغرق بضع دقائق �
 docker compose up -d --build
 
 DOMAIN_NOW="$(grep '^DOMAIN=' .env | cut -d= -f2-)"
+COORD_NOW="$(grep '^COORDINATOR_DOMAIN=' .env | cut -d= -f2-)"
 say "تم التشغيل"
 cat <<MSG
-الموقع:          https://${DOMAIN_NOW}
-لوحة المنسق:     https://${DOMAIN_NOW}/coordinator
+رابط العميل:     https://${DOMAIN_NOW}
+رابط المنسق:     https://${COORD_NOW}   (يتطلب تسجيل الدخول والتحقق الثنائي)
 
 الخطوة التالية — إنشاء حساب المنسق (تُطبع كلمة مرور قوية مرة واحدة):
   docker compose exec app npm run user:create -- --email you@example.com --name "اسم المنسق"

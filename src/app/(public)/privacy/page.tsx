@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/seo";
 import { Prose } from "@/components/Prose";
 import { getPublicContent } from "@/lib/content";
 import { contentFor } from "@/lib/i18n/content";
@@ -6,7 +7,7 @@ import { t } from "@/lib/i18n/dict";
 import { getLang } from "@/lib/i18n/locale";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: t(await getLang()).privacyTitle };
+  return pageMeta("/privacy", await getLang());
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {

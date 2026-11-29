@@ -27,6 +27,8 @@ export interface BookingSettings {
   reminderHoursBefore: number;
   /** أقصى عدد مرضى في طلب حجز واحد (مواعيد متتالية بتحويل واحد) */
   maxPatientsPerBooking: number;
+  /** أقصى حجم لملف إيصال التحويل (ميجابايت) */
+  receiptMaxMb: number;
 }
 export interface ContactSettings {
   coordinatorWhatsapp: string; // صيغة دولية بدون + (مثل 9665XXXXXXXX)
@@ -51,8 +53,13 @@ export interface BankSettings {
   iban: string;
   /** صورة باركود الحساب (data:image/png;base64,...) — تُرفق مع رسالة الدفع */
   qrDataUrl: string;
+  /** تعليمات التحويل التي تظهر للعميل بعد إنشاء الحجز. المتغيرات: {reference} {amount} {deadline} {service} */
+  instructionsAr: string;
+  instructionsEn: string;
 }
-export const DEFAULT_BANK: BankSettings = { bankName: "", accountName: "", accountNumber: "", iban: "", qrDataUrl: "" };
+export const DEFAULT_BANK: BankSettings = { bankName: "", accountName: "", accountNumber: "", iban: "", qrDataUrl: "",
+  instructionsAr: "حوّل المبلغ {amount} إلى الحساب الموضح أعلاه، واكتب رقم الحجز {reference} في وصف الحوالة إن أمكن، ثم أرفق إيصال التحويل قبل {deadline}.",
+  instructionsEn: "Transfer {amount} to the account shown above, write the booking number {reference} in the transfer description if possible, then attach the transfer receipt before {deadline}." };
 export function bankConfigured(b: BankSettings) { return Boolean(b.accountName && (b.iban || b.accountNumber)); }
 
 export interface PrivacySettings {
@@ -68,7 +75,7 @@ export interface MessageTemplates {
   confirmationEn: string; reminderEn: string; paymentRequestEn: string; cancelledUnpaidEn: string;
 }
 
-export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24, maxPatientsPerBooking: 4 };
+export const DEFAULT_BOOKING: BookingSettings = { paymentMode: "manual_transfer", manualPaymentHours: 6, autoCancelUnpaid: false, minGapDays: 13, discountGapDays: 30, priceHalalas: 15000, currency: "SAR", holdMinutes: 15, calendarDays: 42, reminderHoursBefore: 24, maxPatientsPerBooking: 4, receiptMaxMb: 10 };
 // رقم واتساب المنسق كما زوّده صاحب الخدمة (قابل للتعديل من لوحة المنسق).
 export const DEFAULT_CONTACT: ContactSettings = { coordinatorWhatsapp: "966567426426", displayPhone: "", email: "", bankDetails: "",
   // موقع الرقية كما زوّده صاحب الخدمة

@@ -1,11 +1,16 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { isLang, type Lang } from "./format";
 
 export const LANG_COOKIE = "lang";
 
-/** لغة واجهة العميل من ملف تعريف الارتباط (العربية افتراضيًا). */
+/**
+ * لغة واجهة العميل: من الرابط أولًا (?lang=en، يمررها proxy في ترويسة x-lang) ليكون لكل لغة عنوان مستقل
+ * تفهرسه محركات البحث، ثم من ملف تعريف الارتباط، والعربية افتراضيًا.
+ */
 export async function getLang(): Promise<Lang> {
+  const h = (await headers()).get("x-lang");
+  if (isLang(h)) return h;
   const v = (await cookies()).get(LANG_COOKIE)?.value;
   return isLang(v) ? v : "ar";
 }

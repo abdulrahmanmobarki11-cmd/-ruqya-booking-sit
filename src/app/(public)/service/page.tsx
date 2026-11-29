@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { faqJsonLd, pageMeta, parseFaq, serviceJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/JsonLd";
 import Link from "next/link";
 import { Faq } from "@/components/Faq";
 import { Prose } from "@/components/Prose";
@@ -10,7 +12,7 @@ import { getLang } from "@/lib/i18n/locale";
 import { getSetting } from "@/lib/settings";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: t(await getLang()).serviceTitle };
+  return pageMeta("/service", await getLang());
 }
 
 /** صفحة تفاصيل الخدمة: نبذة الشيخ، منهج الرقية، طبيعة الجلسة، الأسئلة الشائعة. */
@@ -21,6 +23,8 @@ export default async function ServicePage({ searchParams }: { searchParams: Prom
   const c = contentFor(raw, lang, fmtSar(booking.priceHalalas, lang));
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
+      <JsonLd data={serviceJsonLd({ lang, description: c.aboutSheikh || c.intro, priceSar: booking.priceHalalas / 100 })} />
+      {c.faq && parseFaq(c.faq).length > 0 && <JsonLd data={faqJsonLd(parseFaq(c.faq))} />}
       {isPreview && <div className="alert alert-info">{d.previewNote}</div>}
       <h1>{d.serviceTitle}</h1>
       {c.aboutSheikh && (

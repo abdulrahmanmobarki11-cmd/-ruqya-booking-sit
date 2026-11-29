@@ -176,7 +176,7 @@ export async function createBookingGroup(input: CreateGroupInput) {
         const row = await trx.insertInto("bookings").values({
           reference: refs[i], access_token_hash: sha256(token), customer_name: p.name, customer_phone: input.phone,
           patient_age: p.age, national_id_enc: encrypt(p.nationalId), national_id_hash: hashes[i],
-          payment_due_at: manual ? paymentDue : null, group_id: group.id,
+          payment_due_at: manual ? paymentDue : null, group_id: group.id, payment_stage: manual ? "awaiting_transfer" : null,
           day: input.day, slot_start: slot.start, slot_end: slot.end, period_key: slot.periodKey,
           price_halalas: elig.priceHalalas, discount_halalas: elig.discountHalalas, patient_id: patientId,
           status: "pending_payment", payment_status: "pending", lang: input.lang === "en" ? "en" : "ar",

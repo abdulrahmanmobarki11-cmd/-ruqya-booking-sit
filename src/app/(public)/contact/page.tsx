@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMeta } from "@/lib/seo";
 import { getPublicContent } from "@/lib/content";
 import { contentFor } from "@/lib/i18n/content";
 import { t } from "@/lib/i18n/dict";
@@ -8,7 +9,7 @@ import { MapButton } from "@/components/MapButton";
 import { SupportHours } from "@/components/SupportHours";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: t(await getLang()).supportTitle };
+  return pageMeta("/contact", await getLang());
 }
 
 /** التواصل وخدمة العملاء: عبر واتساب فقط، مع ساعات الرد (منفصلة عن مواعيد الجلسات). */

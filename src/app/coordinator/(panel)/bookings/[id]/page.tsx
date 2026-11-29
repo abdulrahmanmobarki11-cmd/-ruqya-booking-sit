@@ -17,6 +17,7 @@ import { patientSummaries } from "@/lib/patients/summary";
 import { groupBookingsOf, MANUAL_PROVIDER } from "@/lib/booking/service";
 import { ReceiptPanel, RECEIPT_NOTICE } from "@/components/ReceiptPanel";
 import { CaseNote } from "@/components/CaseNote";
+import { stageLabel, stageOf } from "@/lib/booking/payment-stage";
 import { buildBookingMessage } from "@/lib/notifications/notify";
 import { reopenClosureAction } from "../../calendar/actions";
 import { anonymizeAction, changeStatusAction, resendConfirmationAction, resolveReviewAction } from "../actions";
@@ -77,10 +78,12 @@ export default async function BookingDetail({ params, searchParams }: { params: 
         <section className="card" style={{ borderColor: "var(--warning)" }}>
           <h2>بانتظار الدفع (تحويل بنكي)</h2>
           {b.payment_due_at && <p className="small">آخر موعد للسداد: <strong>{formatWhenAr(b.payment_due_at)}</strong>{b.payment_due_at < new Date() && <span className="badge badge-danger"> انتهت المهلة</span>}</p>}
-          <ReceiptPanel bookingId={b.id} back="booking" />
+          <p className="small" style={{ margin: "0 0 8px" }}><span className="badge">{stageLabel(stageOf(members[0]), "ar")}</span></p>
+          <ReceiptPanel bookingId={b.id} userId={user.id} back="booking" />
           <div style={{ marginTop: 12 }}>
             <ManualPaymentControls bookingId={b.id} reference={members[0].reference} paymentRequestUrl={paymentRequest?.waUrl ?? null} back="booking"
-              count={members.filter((m) => m.status === "pending_payment").length} qrDataUrl={bank.qrDataUrl || null} />
+              count={members.filter((m) => m.status === "pending_payment").length} qrDataUrl={bank.qrDataUrl || null}
+              hasPendingReceipt={stageOf(members[0]) === "receipt_submitted"} />
           </div>
         </section>
       )}

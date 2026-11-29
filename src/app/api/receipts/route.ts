@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { getBookingForCustomer } from "@/lib/booking/service";
 import { appUrl } from "@/lib/env";
-import { ReceiptFileError, submitReceipt } from "@/lib/payments/receipts";
+import { markTransferred, ReceiptFileError, ReceiptInputError, ReceiptTypeError, submitReceipt } from "@/lib/payments/receipts";
 import { rateLimit } from "@/lib/ratelimit";
 import { clientIpFrom } from "@/lib/request";
 
 export const dynamic = "force-dynamic";
 
 /**
- * العميل يرفع إيصال التحويل (PDF) من صفحة طلبه. يُفحص فحصًا مبدئيًا ويُعرض على المنسق،
- * ولا يتأكد الحجز إلا بزر «تم الدفع» من المنسق.
+ * صفحة طلب العميل (رابط سري برقم الحجز ورمز وصول غير قابل للتخمين):
+ * - action=transferred: «حوّلت المبلغ» ← بانتظار رفع الإيصال.
+ * - action=upload: إرفاق الإيصال (اسم المحوّل + تاريخ الحوالة + الملف + الإقرار، كلها مطلوبة).
+ * لا يتأكد الحجز هنا أبدًا: يبقى بانتظار مراجعة المنسق. لا يُسجَّل محتوى الإيصال.
  */
 export async function POST(req: Request) {
   const back = (ref: string, t: string, code: string) =>
@@ -19,16 +21,25 @@ export async function POST(req: Request) {
   const ref = String(fd.get("ref") ?? ""), t = String(fd.get("t") ?? "");
   const b = ref && t ? await getBookingForCustomer(ref, t) : null;
   if (!b) return NextResponse.json({ error: "not found" }, { status: 404 });
-  if (!(await rateLimit(`receipt:${clientIpFrom(req.headers)}`, 10, 3600))) return back(ref, t, "limit");
+  if (!(await rateLimit(`receipt:${clientIpFrom(req.headers)}`, 15, 3600))) return back(ref, t, "limit");
+
+  if (fd.get("action") === "transferred") {
+    try { await markTransferred(b.id); } catch { return back(ref, t, "error"); }
+    return back(ref, t, "step");
+  }
+
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return back(ref, t, "empty");
-  if (file.size > 5 * 1024 * 1024) return back(ref, t, "size");
   try {
-    const r = await submitReceipt({ bookingId: b.id, file: Buffer.from(await file.arrayBuffer()), by: "customer" });
+    const r = await submitReceipt({
+      bookingId: b.id, file: Buffer.from(await file.arrayBuffer()), filename: file.name, declaredMime: file.type, by: "customer",
+      payerName: String(fd.get("payerName") ?? ""), transferDate: String(fd.get("transferDate") ?? ""), acknowledged: fd.get("ack") === "1",
+    });
     return back(ref, t, r.duplicateUpload ? "dup" : "ok");
   } catch (e) {
-    if (e instanceof ReceiptFileError) return back(ref, t, /PDF فقط/.test(e.message) ? "type" : /عدد/.test(e.message) ? "many" : /ليس بانتظار/.test(e.message) ? "closed" : "read");
-    console.error("receipt upload:", (e as Error).message);
+    if (e instanceof ReceiptInputError || e instanceof ReceiptTypeError) return back(ref, t, e.code);
+    if (e instanceof ReceiptFileError) return back(ref, t, "read");
+    console.error("receipt upload failed"); // بلا تفاصيل الملف أو محتواه
     return back(ref, t, "error");
   }
 }

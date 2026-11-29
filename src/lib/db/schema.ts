@@ -25,6 +25,8 @@ export interface UsersTable {
   failed_logins: Generated<number>;
   locked_until: TsNullable;
   last_login_at: TsNullable;
+  /** رموز استعادة التحقق الثنائي — بصمات sha256 فقط، تُحذف عند استخدامها */
+  recovery_codes: ColumnType<string[], string | undefined, string>;
   created_at: Generated<Date>;
 }
 export interface SessionsTable {
@@ -94,6 +96,8 @@ export interface BookingsTable {
   sheikh_at: TsNullable;
   done_at: TsNullable;
   cancelled_at: TsNullable;
+  /** مرحلة الدفع بالتحويل أثناء «بانتظار الدفع» */
+  payment_stage: PaymentStage | null;
   /** طلب الحجز (عدة مرضى بتحويل واحد)؛ فارغ للحجوزات القديمة */
   group_id: string | null;
   /** ملاحظة الحالة لهذه الزيارة — مشفّرة، للمنسق فقط */
@@ -115,7 +119,9 @@ export interface BookingGroupsTable {
   access_token_enc: string | null;
   created_at: Generated<Date>;
 }
-export type ReceiptVerdict = "pass" | "review" | "fail" | "unreadable";
+export type ReceiptVerdict = "pass" | "review" | "fail" | "unreadable" | "manual";
+export type PaymentStage = "awaiting_transfer" | "awaiting_receipt" | "receipt_submitted" | "receipt_rejected";
+export type ReceiptReview = "pending" | "accepted" | "rejected" | "superseded";
 export interface PaymentReceiptsTable {
   id: Generated<string>;
   booking_id: string;
@@ -127,6 +133,14 @@ export interface PaymentReceiptsTable {
   verdict: ReceiptVerdict;
   checks: ColumnType<unknown, string, string>;
   extracted: ColumnType<unknown, string, string>;
+  payer_name: string | null;
+  transfer_date: ColumnType<string | null, string | null | undefined, string | null>;
+  mime: Generated<string>;
+  acknowledged: Generated<boolean>;
+  review_status: Generated<ReceiptReview>;
+  review_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: TsNullable;
   created_at: Generated<Date>;
 }
 export interface PatientsTable {

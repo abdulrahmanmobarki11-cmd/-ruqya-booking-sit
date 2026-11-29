@@ -53,7 +53,7 @@ export async function resetUserAction(_: ActionResult, fd: FormData): Promise<Ac
   const temp = crypto.randomBytes(12).toString("base64url") + "9k";
   await db.updateTable("users").set({
     password_hash: await hashPassword(temp), failed_logins: 0, locked_until: null,
-    ...(resetMfa ? { totp_enabled: false, totp_secret_enc: null } : {}),
+    ...(resetMfa ? { totp_enabled: false, totp_secret_enc: null, recovery_codes: "[]" } : {}),
   }).where("id", "=", id).execute();
   await db.deleteFrom("sessions").where("user_id", "=", id).execute();
   await audit(me, "user.reset_password", target.email, { resetMfa });

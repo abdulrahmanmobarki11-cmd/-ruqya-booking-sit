@@ -49,11 +49,21 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   };
 });
 
+/**
+ * التحقق الثنائي إلزامي للمنسقين في الإنتاج (COORDINATOR_REQUIRE_MFA=false يعطّله صراحة).
+ * من لم يفعّله يُحوَّل إلى صفحة الأمان لتفعيله قبل الوصول لأي بيانات.
+ */
+export function mfaRequired() {
+  const v = process.env.COORDINATOR_REQUIRE_MFA;
+  return v ? v === "true" : isProduction;
+}
+
 /** للاستخدام في صفحات وإجراءات لوحة المنسق: يتحقق من الجلسة والمصادقة الثنائية والصلاحية. */
-export async function requireUser(perm?: Permission): Promise<CurrentUser> {
+export async function requireUser(perm?: Permission, opts: { allowMfaSetup?: boolean } = {}): Promise<CurrentUser> {
   const u = await getSessionUser();
   if (!u) redirect("/coordinator/login");
   if (u.totpEnabled && !u.mfaVerified) redirect("/coordinator/login/mfa");
+  if (!u.totpEnabled && mfaRequired() && !opts.allowMfaSetup) redirect("/coordinator/security?enroll=1");
   if (perm && !u.permissions.has(perm)) redirect("/coordinator?denied=1");
   return u;
 }

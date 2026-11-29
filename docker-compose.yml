@@ -24,7 +24,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://ruqya:${POSTGRES_PASSWORD}@db:5432/ruqya
-      APP_URL: https://${DOMAIN:?DOMAIN is required in .env}
+      # رابطان منفصلان: واجهة العميل وواجهة المنسق (نطاقان فرعيان على الخادم نفسه)
+      PUBLIC_SITE_URL: https://${DOMAIN:?DOMAIN is required in .env}
+      COORDINATOR_SITE_URL: https://${COORDINATOR_DOMAIN:?COORDINATOR_DOMAIN is required in .env}
       UPLOADS_DIR: /app/storage/uploads
       TRUSTED_PROXY_HOPS: "1"
     volumes:
@@ -41,6 +43,7 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN}
+      COORDINATOR_DOMAIN: ${COORDINATOR_DOMAIN}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

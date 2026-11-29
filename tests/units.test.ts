@@ -185,3 +185,73 @@ describe("فحص إيصال التحويل (مبدئي)", () => {
     expect(isValidSaIban("GB2380000000123456789012")).toBe(false);
   });
 });
+
+import { detectReceiptFile } from "@/lib/payments/receipt-file";
+import { routeForHost, siteConfig } from "@/lib/site";
+import { signedReceiptPath, verifyReceiptSignature } from "@/lib/payments/receipt-link";
+import { looksLikeRecovery } from "@/lib/auth/recovery";
+import { PUBLIC_PAGES, urlFor, parseFaq } from "@/lib/seo";
+
+describe("التحقق من ملف الإيصال", () => {
+  const MB = 1048576;
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const pdf = Buffer.from("%PDF-1.4 test");
+  it("يقبل الأنواع المسموحة حين يتطابق الامتداد والتوقيع والنوع المعلن", () => {
+    expect(detectReceiptFile(jpg, "IMG_1.JPG", "image/jpeg", MB).mime).toBe("image/jpeg");
+    expect(detectReceiptFile(pdf, "r.pdf", "", MB).mime).toBe("application/pdf");
+  });
+  it("يرفض SVG والملفات التنفيذية وعدم التطابق والحجم الزائد", () => {
+    expect(() => detectReceiptFile(Buffer.from("<svg/>"), "a.svg", "image/svg+xml", MB)).toThrow();
+    expect(() => detectReceiptFile(Buffer.from("MZ..."), "a.exe", "application/octet-stream", MB)).toThrow();
+    expect(() => detectReceiptFile(pdf, "r.jpg", "image/jpeg", MB)).toThrow();
+    expect(() => detectReceiptFile(jpg, "r.jpg", "application/pdf", MB)).toThrow();
+    expect(() => detectReceiptFile(Buffer.alloc(MB + 1, 0xff), "r.jpg", "image/jpeg", MB)).toThrow("حجم");
+  });
+});
+
+describe("فصل رابط العميل عن رابط المنسق", () => {
+  const cfg = siteConfig({ PUBLIC_SITE_URL: "https://booking.example.org", COORDINATOR_SITE_URL: "https://coordinator.example.org" });
+  it("لوحة المنسق لا تُفتح على نطاق العميل", () => {
+    expect(routeForHost("booking.example.org", "/coordinator", "", cfg)).toEqual({ action: "notFound" });
+    expect(routeForHost("booking.example.org", "/api/admin/receipts", "", cfg)).toEqual({ action: "notFound" });
+    expect(routeForHost("booking.example.org", "/book", "", cfg)).toEqual({ action: "next", noindex: false });
+    expect(routeForHost("booking.example.org", "/booking/status", "?ref=x", cfg)).toEqual({ action: "next", noindex: true });
+  });
+  it("نطاق المنسق: صفحاته فقط، وكلها noindex", () => {
+    expect(routeForHost("coordinator.example.org", "/", "", cfg)).toEqual({ action: "redirect", to: "https://coordinator.example.org/coordinator" });
+    expect(routeForHost("coordinator.example.org", "/coordinator/pending", "", cfg)).toEqual({ action: "next", noindex: true });
+    expect(routeForHost("coordinator.example.org", "/book", "?lang=en", cfg)).toEqual({ action: "redirect", to: "https://booking.example.org/book?lang=en" });
+  });
+  it("نطاق واحد (بلا COORDINATOR_SITE_URL): اللوحة على /coordinator مع noindex", () => {
+    const one = siteConfig({ PUBLIC_SITE_URL: "https://booking.example.org" });
+    expect(one.split).toBe(false);
+    expect(routeForHost("booking.example.org", "/coordinator", "", one)).toEqual({ action: "next", noindex: true });
+  });
+});
+
+describe("روابط الإيصال الموقّعة", () => {
+  process.env.APP_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64"); // مفتاح اختبار فقط
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  it("صالحة لصاحبها ولمدة قصيرة فقط", () => {
+    const now = Date.now();
+    const u = new URL("https://x" + signedReceiptPath(id, "user-1", now));
+    const e = u.searchParams.get("e"), s = u.searchParams.get("s");
+    expect(verifyReceiptSignature(id, "user-1", e, s, now)).toBe(true);
+    expect(verifyReceiptSignature(id, "user-2", e, s, now)).toBe(false);
+    expect(verifyReceiptSignature(id, "user-1", e, s, now + 10 * 60_000)).toBe(false);
+    expect(verifyReceiptSignature(id, "user-1", e, "0".repeat(64), now)).toBe(false);
+  });
+});
+
+describe("محركات البحث", () => {
+  it("روابط العربية والإنجليزية والصفحات العامة فقط", () => {
+    expect(urlFor("/book", "ar", "https://b.example")).toBe("https://b.example/book");
+    expect(urlFor("/", "en", "https://b.example")).toBe("https://b.example/?lang=en");
+    expect(PUBLIC_PAGES.some((p) => p.includes("coordinator") || p.includes("booking/"))).toBe(false);
+    expect(parseFaq("## س1\nج1\n## س2\nج2")).toEqual([{ q: "س1", a: "ج1" }, { q: "س2", a: "ج2" }]);
+  });
+  it("تمييز رمز الاستعادة عن رمز التطبيق", () => {
+    expect(looksLikeRecovery("abcde-fghjk")).toBe(true);
+    expect(looksLikeRecovery("123456")).toBe(false);
+  });
+});

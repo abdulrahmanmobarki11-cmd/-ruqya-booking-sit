@@ -142,6 +142,7 @@ export default async function SchedulePage() {
             <div className="field"><label>أيام التقويم المعروضة للعميل</label><input name="calendarDays" type="number" defaultValue={booking.calendarDays} /></div>
             <div className="field"><label>التذكير قبل الموعد (ساعة)</label><input name="reminderHours" type="number" defaultValue={booking.reminderHoursBefore} /></div>
             <div className="field"><label>أقصى عدد مرضى في الطلب الواحد (مواعيد متتالية بتحويل واحد)</label><input name="maxPatients" type="number" min={1} max={10} defaultValue={booking.maxPatientsPerBooking} /></div>
+            <div className="field"><label>أقصى حجم لملف إيصال التحويل (ميجابايت)</label><input name="receiptMaxMb" type="number" min={1} max={20} defaultValue={booking.receiptMaxMb} /></div>
           </div>
           <label className="checkbox"><input type="checkbox" name="autoCancelUnpaid" value="1" defaultChecked={booking.autoCancelUnpaid} /> إلغاء آلي للحجوزات غير المسددة بعد انتهاء المهلة (إن لم يُفعَّل: يقرر المنسق بنفسه)</label>
           <label className="checkbox"><input type="checkbox" name="confirmPrice" value="1" /> أؤكد تغيير السعر (مطلوب فقط عند تغييره)</label>
@@ -172,12 +173,17 @@ export default async function SchedulePage() {
         <ActionForm action={saveBankAction}>
           <div className="filters">
             <div className="field"><label htmlFor="bankName">البنك</label><input id="bankName" name="bankName" defaultValue={bank.bankName} placeholder="بنك الراجحي" /></div>
-            <div className="field"><label htmlFor="accountName">اسم صاحب الحساب</label><input id="accountName" name="accountName" defaultValue={bank.accountName} /></div>
+            <div className="field"><label htmlFor="accountName">اسم المستفيد (صاحب الحساب)</label><input id="accountName" name="accountName" defaultValue={bank.accountName} /></div>
           </div>
           <div className="filters">
             <div className="field"><label htmlFor="accountNumber">رقم الحساب</label><input id="accountNumber" name="accountNumber" defaultValue={bank.accountNumber} dir="ltr" inputMode="numeric" /></div>
             <div className="field"><label htmlFor="iban">رقم الآيبان</label><input id="iban" name="iban" defaultValue={bank.iban} dir="ltr" placeholder="SA…" /></div>
           </div>
+          <div className="field"><label htmlFor="instructionsAr">تعليمات التحويل للعميل (عربي)</label>
+            <div className="hint">تظهر للعميل بعد إنشاء الحجز. المتغيرات: {"{reference}"} رقم الحجز، {"{amount}"} المبلغ، {"{deadline}"} آخر وقت للسداد، {"{service}"} الخدمة.</div>
+            <textarea id="instructionsAr" name="instructionsAr" defaultValue={bank.instructionsAr} style={{ minHeight: 80 }} /></div>
+          <div className="field" dir="ltr" lang="en"><label htmlFor="instructionsEn">Transfer instructions (English)</label>
+            <textarea id="instructionsEn" name="instructionsEn" defaultValue={bank.instructionsEn} style={{ minHeight: 80 }} /></div>
           <div className="field">
             <label htmlFor="qr">صورة باركود الحساب (PNG أو JPEG، حتى 400 كيلوبايت)</label>
             {bank.qrDataUrl && (

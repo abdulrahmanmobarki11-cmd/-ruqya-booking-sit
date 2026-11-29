@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import { pageMeta, serviceJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/JsonLd";
 import Link from "next/link";
 import { Announcements } from "@/components/Announcements";
 import { Prose } from "@/components/Prose";
@@ -11,6 +14,10 @@ import { fmtDay, fmtSar, fmtTime } from "@/lib/i18n/format";
 import { getLang } from "@/lib/i18n/locale";
 import { getSetting } from "@/lib/settings";
 
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMeta("/", await getLang());
+}
+
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {
   const sp = await searchParams;
   const lang = await getLang();
@@ -20,6 +27,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const content = contentFor(raw, lang, fmtSar(booking.priceHalalas, lang));
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
+      <JsonLd data={serviceJsonLd({ lang, description: content.aboutSheikh || content.intro, priceSar: booking.priceHalalas / 100 })} />
       {isPreview && <div className="alert alert-info">{d.previewNote}</div>}
       <Announcements lang={lang} />
       <section className="card hero">

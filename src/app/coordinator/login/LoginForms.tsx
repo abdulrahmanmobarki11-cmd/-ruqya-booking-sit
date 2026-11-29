@@ -18,7 +18,8 @@ export function MfaForm() {
     <ActionForm action={mfaAction as (p: ActionResult, fd: FormData) => Promise<ActionResult>}>
       <div className="field">
         <label htmlFor="code">رمز التحقق من تطبيق المصادقة</label>
-        <input id="code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} dir="ltr" required />
+        <input id="code" name="code" type="text" autoComplete="one-time-code" maxLength={12} dir="ltr" required aria-describedby="code-hint" />
+        <div className="hint" id="code-hint">6 أرقام من التطبيق، أو رمز استعادة (مثل abcde-fghjk) إن فقدت جوالك.</div>
       </div>
       <SubmitButton className="btn btn-block">تحقق</SubmitButton>
     </ActionForm>

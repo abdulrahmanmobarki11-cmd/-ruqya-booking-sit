@@ -7,6 +7,8 @@ import { decrypt } from "@/lib/crypto";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession, destroySession, getSessionUser } from "@/lib/auth/session";
 import { verifyTotp } from "@/lib/auth/totp";
+import { consumeRecoveryCode, looksLikeRecovery } from "@/lib/auth/recovery";
+import { sha256 } from "@/lib/crypto";
 import { rateLimit } from "@/lib/ratelimit";
 import { clientIp } from "@/lib/request";
 
@@ -23,6 +25,8 @@ export async function loginAction(_: unknown, formData: FormData): Promise<{ err
   }
   const user = await db.selectFrom("users").selectAll().where("email", "=", email).executeTakeFirst();
   if (!user || !user.is_active) {
+    // يُسجَّل بصمة البريد لا البريد نفسه
+    await audit(null, "login_failed_unknown", sha256("email:" + email).slice(0, 16));
     await verifyPassword(password, "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA==$" + "A".repeat(86) + "==").catch(() => false); // توحيد زمن الاستجابة
     return { error: GENERIC };
   }
@@ -46,10 +50,16 @@ export async function loginAction(_: unknown, formData: FormData): Promise<{ err
 export async function mfaAction(_: unknown, formData: FormData): Promise<{ error: string } | undefined> {
   const u = await getSessionUser();
   if (!u) redirect("/coordinator/login");
-  const code = String(formData.get("code") ?? "").replace(/\s/g, "");
+  const code = String(formData.get("code") ?? "").replace(/\s/g, "").slice(0, 20);
   if (!(await rateLimit(`mfa:${u.id}`, 6, 600))) return { error: "محاولات كثيرة. انتظر 10 دقائق." };
   const row = await db.selectFrom("users").select("totp_secret_enc").where("id", "=", u.id).executeTakeFirstOrThrow();
-  if (!row.totp_secret_enc || !verifyTotp(decrypt(row.totp_secret_enc), code)) {
+  if (looksLikeRecovery(code)) {
+    if (!(await consumeRecoveryCode(u.id, code))) {
+      await audit({ id: u.id, name: u.name }, "mfa_recovery_failed");
+      return { error: "الرمز غير صحيح" };
+    }
+    await audit({ id: u.id, name: u.name }, "mfa_recovery_used");
+  } else if (!row.totp_secret_enc || !verifyTotp(decrypt(row.totp_secret_enc), code)) {
     await audit({ id: u.id, name: u.name }, "mfa_failed");
     return { error: "الرمز غير صحيح" };
   }

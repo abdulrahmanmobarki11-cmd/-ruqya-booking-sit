@@ -8,10 +8,26 @@ import { decrypt, encrypt } from "@/lib/crypto";
 import { hashPassword, passwordProblems, verifyPassword } from "@/lib/auth/password";
 import { requireUser } from "@/lib/auth/session";
 import { generateTotpSecret, verifyTotp } from "@/lib/auth/totp";
+import { generateRecoveryCodes, storeRecoveryCodes } from "@/lib/auth/recovery";
+import { mfaRequired } from "@/lib/auth/session";
 import { getSetting, saveSetting } from "@/lib/settings";
 import type { ActionResult } from "@/components/ActionForm";
 
 const PENDING_COOKIE = "ruqya_totp_setup";
+/** عرض رموز الاستعادة مرة واحدة: تُحفظ مشفّرة في ملف تعريف قصير العمر حتى يؤكد المنسق أنه حفظها. */
+const RC_COOKIE = "ruqya_rc_show";
+async function showRecoveryCodesOnce(userId: string, codes: string[]) {
+  (await cookies()).set(RC_COOKIE, encrypt(JSON.stringify({ u: userId, c: codes, e: Date.now() + 600_000 })),
+    { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/coordinator", maxAge: 600 });
+}
+
+export async function dismissRecoveryCodesAction(_p?: ActionResult, _f?: FormData): Promise<ActionResult> {
+  void _p; void _f;
+  await requireUser(undefined, { allowMfaSetup: true });
+  (await cookies()).delete({ name: RC_COOKIE, path: "/coordinator" });
+  revalidatePath("/coordinator/security");
+  return undefined;
+}
 
 export async function changePasswordAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const u = await requireUser();
@@ -27,7 +43,7 @@ export async function changePasswordAction(_: ActionResult, fd: FormData): Promi
 
 export async function startTotpAction(_p?: ActionResult, _f?: FormData): Promise<ActionResult> {
   void _p; void _f;
-  const u = await requireUser();
+  const u = await requireUser(undefined, { allowMfaSetup: true });
   const secret = generateTotpSecret();
   (await cookies()).set(PENDING_COOKIE, encrypt(`${u.id}:${secret}`), { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/coordinator", maxAge: 600 });
   revalidatePath("/coordinator/security");
@@ -35,7 +51,7 @@ export async function startTotpAction(_p?: ActionResult, _f?: FormData): Promise
 }
 
 export async function confirmTotpAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
-  const u = await requireUser();
+  const u = await requireUser(undefined, { allowMfaSetup: true });
   const c = (await cookies()).get(PENDING_COOKIE)?.value;
   if (!c) return { error: "انتهت جلسة الإعداد، ابدأ من جديد" };
   const [uid, secret] = decrypt(c).split(":");
@@ -43,17 +59,34 @@ export async function confirmTotpAction(_: ActionResult, fd: FormData): Promise<
   if (!verifyTotp(secret, String(fd.get("code") ?? "").trim())) return { error: "الرمز غير صحيح" };
   await db.updateTable("users").set({ totp_secret_enc: encrypt(secret), totp_enabled: true }).where("id", "=", u.id).execute();
   await db.updateTable("sessions").set({ mfa_verified: true }).where("id", "=", u.sessionId).execute();
+  const codes = generateRecoveryCodes();
+  await storeRecoveryCodes(u.id, codes);
   (await cookies()).delete({ name: PENDING_COOKIE, path: "/coordinator" });
+  await showRecoveryCodesOnce(u.id, codes);
   await audit(u, "user.mfa_enabled");
   revalidatePath("/coordinator/security");
   return { ok: "فُعّل التحقق الثنائي." };
 }
 
+/** رموز استعادة جديدة (تُبطل القديمة) — تتطلب رمز التطبيق الحالي. */
+export async function regenerateRecoveryAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const u = await requireUser();
+  const row = await db.selectFrom("users").select("totp_secret_enc").where("id", "=", u.id).executeTakeFirstOrThrow();
+  if (!row.totp_secret_enc || !verifyTotp(decrypt(row.totp_secret_enc), String(fd.get("code") ?? "").trim())) return { error: "الرمز غير صحيح" };
+  const codes = generateRecoveryCodes();
+  await storeRecoveryCodes(u.id, codes);
+  await showRecoveryCodesOnce(u.id, codes);
+  await audit(u, "user.mfa_recovery_regenerated");
+  revalidatePath("/coordinator/security");
+  return { ok: "أُنشئت رموز استعادة جديدة وأُبطلت السابقة." };
+}
+
 export async function disableTotpAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const u = await requireUser();
+  if (mfaRequired()) return { error: "التحقق الثنائي إلزامي لحسابات المنسقين ولا يمكن إلغاؤه. لتغيير الجوال: أنشئ رموز استعادة أو اطلب من منسق آخر إعادة ضبطه." };
   const row = await db.selectFrom("users").select(["totp_secret_enc", "password_hash"]).where("id", "=", u.id).executeTakeFirstOrThrow();
   if (!row.totp_secret_enc || !verifyTotp(decrypt(row.totp_secret_enc), String(fd.get("code") ?? ""))) return { error: "الرمز غير صحيح" };
-  await db.updateTable("users").set({ totp_enabled: false, totp_secret_enc: null }).where("id", "=", u.id).execute();
+  await db.updateTable("users").set({ totp_enabled: false, totp_secret_enc: null, recovery_codes: "[]" }).where("id", "=", u.id).execute();
   await audit(u, "user.mfa_disabled");
   revalidatePath("/coordinator/security");
   return { ok: "أُلغي التحقق الثنائي. يُنصح بإبقائه مفعّلًا." };

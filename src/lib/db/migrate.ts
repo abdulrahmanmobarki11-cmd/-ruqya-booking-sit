@@ -7,8 +7,9 @@ import * as m004 from "./migrations/004_patients_visits";
 import * as m005 from "./migrations/005_schedule_notices";
 import * as m006 from "./migrations/006_bilingual";
 import * as m007 from "./migrations/007_groups_receipts";
+import * as m008 from "./migrations/008_receipt_review_mfa";
 
-const migrations: Record<string, Migration> = { "001_initial": m001, "002_coordinator_only": m002, "003_manual_payment_patient": m003, "004_patients_visits": m004, "005_schedule_notices": m005, "006_bilingual": m006, "007_groups_receipts": m007 };
+const migrations: Record<string, Migration> = { "001_initial": m001, "002_coordinator_only": m002, "003_manual_payment_patient": m003, "004_patients_visits": m004, "005_schedule_notices": m005, "006_bilingual": m006, "007_groups_receipts": m007, "008_receipt_review_mfa": m008 };
 
 class StaticProvider implements MigrationProvider {
   async getMigrations() { return migrations; }

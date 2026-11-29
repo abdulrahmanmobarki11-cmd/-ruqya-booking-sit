@@ -17,6 +17,8 @@ function nextWorkday(offset = 2) {
   while (![0, 1, 2, 3].includes(weekday(d))) d = addDays(d, 1);
   return d;
 }
+/** تأكيد بلا إيصال في الاختبارات القديمة: يتطلب سببًا استثنائيًا يُسجَّل */
+const EX = { exceptionReason: "اختبار آلي: تأكيد بلا إيصال" };
 const base = { name: "عميل اختبار تجريبي", phone: "966500000001", policyVersion: DEFAULT_CONTENT.policyVersion, age: 30, nationalId: "1000000001" };
 
 beforeAll(async () => { await setupTestDb(); });
@@ -241,7 +243,7 @@ describe("التحويل البنكي (الوضع الافتراضي)", () => {
 
   it("«تم الدفع» يؤكد الحجز ويسجل رسالة التأكيد", async () => {
     const { b } = await bookManual();
-    const r = await markBookingPaid(b.id, null, "TRX-123");
+    const r = await markBookingPaid(b.id, null, "TRX-123", EX);
     expect(r?.status).toBe("pending_setup"); // واتساب غير مفعّل: لا ادعاء إرسال
     const after = await getDb().selectFrom("bookings").select(["status", "payment_status", "payment_due_at"]).where("id", "=", b.id).executeTakeFirstOrThrow();
     expect(after).toMatchObject({ status: "confirmed", payment_status: "paid", payment_due_at: null });
@@ -249,7 +251,7 @@ describe("التحويل البنكي (الوضع الافتراضي)", () => {
     expect(n.map((x) => x.kind)).toEqual(["confirmation"]);
     expect(n[0].body).toContain(b.reference);
     expect(n[0].body).toContain("ربع ساعة");
-    await expect(markBookingPaid(b.id, null, null)).rejects.toBeInstanceOf(ManualPaymentError);
+    await expect(markBookingPaid(b.id, null, null, EX)).rejects.toBeInstanceOf(ManualPaymentError);
   });
 
   it("«لم يدفع» يلغي الموعد ويتيحه لغيره ويسجل رسالة الإلغاء", async () => {
@@ -330,7 +332,7 @@ describe("ملف المريض والفاصل بين الزيارات", () => {
     await createBooking({ ...base, day: a, slotStart: (await firstFree(a)).start });
     const bk = await getDb().selectFrom("bookings").select("id").executeTakeFirstOrThrow();
     await expect(setVisitStage(bk.id, "car", actor)).rejects.toThrow(); // غير مدفوع بعد
-    await markBookingPaid(bk.id, null, null);
+    await markBookingPaid(bk.id, null, null, EX);
     for (const st of ["car", "hall", "sheikh"] as const) {
       await setVisitStage(bk.id, st, actor);
       expect((await getDb().selectFrom("bookings").select("visit_stage").executeTakeFirstOrThrow()).visit_stage).toBe(st);
@@ -360,7 +362,7 @@ describe("لغة العميل", () => {
     await createBooking({ ...base, lang: "en", day, slotStart: s1.start });
     const b = await getDb().selectFrom("bookings").select(["id", "lang"]).executeTakeFirstOrThrow();
     expect(b.lang).toBe("en");
-    await markBookingPaid(b.id, null, null);
+    await markBookingPaid(b.id, null, null, EX);
     const n = await getDb().selectFrom("notifications").select("body").where("booking_id", "=", b.id).executeTakeFirstOrThrow();
     expect(n.body).toContain("Your booking is confirmed");
     expect(n.body).toContain("Please arrive 15 minutes before");
@@ -380,7 +382,13 @@ describe("لغة العميل", () => {
 import os from "node:os";
 import path from "node:path";
 import { createBookingGroup } from "@/lib/booking/service";
-import { submitReceipt, readReceiptFile } from "@/lib/payments/receipts";
+import { submitReceipt as submitReceiptRaw, readReceiptFile, markTransferred, ReceiptInputError } from "@/lib/payments/receipts";
+import { ReceiptTypeError } from "@/lib/payments/receipt-file";
+import { rejectReceipt } from "@/lib/booking/manual-payment";
+const todayR = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+type SR = Parameters<typeof submitReceiptRaw>[0];
+const submitReceipt = (o: Pick<SR, "bookingId" | "file" | "by"> & Partial<SR>) =>
+  submitReceiptRaw({ filename: "receipt.pdf", declaredMime: "application/pdf", payerName: "محوّل تجريبي", transferDate: todayR(), acknowledged: true, ...o });
 import { setCaseNote, readCaseNote } from "@/lib/booking/case-note";
 import { buildBookingMessage } from "@/lib/notifications/notify";
 import { makePdf, pdfDate, riyadhStamp } from "./pdf";
@@ -444,7 +452,7 @@ describe("طلب لعدة مرضى + الإيصال + ملاحظة الحالة"
 
   it("«تم الدفع» يؤكد كل مواعيد الطلب، و«لم يدفع» يلغيها كلها", async () => {
     const { rows } = await bookGroup();
-    await markBookingPaid(rows[2].id, null, null);
+    await markBookingPaid(rows[2].id, null, null, EX);
     const after = await getDb().selectFrom("bookings").select(["status", "payment_status"]).execute();
     expect(after.every((x) => x.status === "confirmed" && x.payment_status === "paid")).toBe(true);
     expect(await getDb().selectFrom("notifications").select("id").where("kind", "=", "confirmation").execute()).toHaveLength(3);
@@ -466,7 +474,11 @@ describe("طلب لعدة مرضى + الإيصال + ملاحظة الحالة"
     expect(saved.booking_id).toBe(rows[0].id); // يُربط بالحجز الرئيسي للطلب
     const fs = await import("node:fs/promises");
     expect((await fs.readFile(saved.file_path)).includes(Buffer.from(IBAN))).toBe(false); // مشفّر على القرص
-    expect((await readReceiptFile(saved.id))!.equals(pdf)).toBe(true);
+    expect((await readReceiptFile(saved.id))!.data.equals(pdf)).toBe(true);
+    // رفع الإيصال لا يؤكد الحجز: يبقى بانتظار الدفع والمرحلة «الإيصال مرفوع — بانتظار مراجعة المنسق»
+    expect((await getDb().selectFrom("bookings").select(["status", "payment_stage"]).execute()).every((x) => x.status === "pending_payment" && x.payment_stage === "receipt_submitted")).toBe(true);
+    expect(saved).toMatchObject({ payer_name: "محوّل تجريبي", acknowledged: true, review_status: "pending", mime: "application/pdf" });
+    expect(JSON.stringify(saved.extracted)).not.toMatch(/5544332211/); // لا تُخزَّن أرقام الإيصال نفسها
     expect((await submitReceipt({ bookingId: rows[0].id, file: pdf, by: "customer" })).duplicateUpload).toBe(true);
 
     // مبلغ ناقص ← غير مطابق
@@ -492,5 +504,84 @@ describe("طلب لعدة مرضى + الإيصال + ملاحظة الحالة"
     expect(b.case_note_enc).not.toContain("ملاحظة");
     expect(readCaseNote(b.case_note_enc)).toBe("ملاحظة تجريبية عن الحالة");
     expect(b.case_note_by).toBe(u.id);
+  });
+});
+
+describe("مراحل الدفع ومراجعة الإيصال", () => {
+  const IBAN2 = "SA2380000000123456789012";
+  beforeAll(() => { process.env.UPLOADS_DIR = path.join(os.tmpdir(), `ruqya-test-uploads-${process.pid}`); });
+  beforeEach(async () => {
+    await getDb().insertInto("settings").values({ key: "bank", value: JSON.stringify({ bankName: "بنك تجريبي", accountName: "حساب تجريبي", accountNumber: "", iban: IBAN2, qrDataUrl: "" }) }).execute();
+  });
+  const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(String(Math.random()))]);
+  async function book() {
+    const day = nextWorkday(5);
+    await getDb().insertInto("open_days").values({ day }).onConflict((oc) => oc.column("day").doNothing()).execute();
+    const slot = (await getDaySlots(day)).slots.find((s) => s.state === "available")!;
+    await createBooking({ ...base, nationalId: "1888000001", day, slotStart: slot.start });
+    return getDb().selectFrom("bookings").selectAll().where("national_id_hash", "is not", null).orderBy("created_at", "desc").executeTakeFirstOrThrow();
+  }
+  const stage = async (id: string) => (await getDb().selectFrom("bookings").select(["status", "payment_stage"]).where("id", "=", id).executeTakeFirstOrThrow());
+
+  it("بانتظار التحويل ← بانتظار رفع الإيصال ← مرفوع ← مرفوض ← إعادة رفع ← تأكيد المنسق", async () => {
+    const b = await book();
+    expect(await stage(b.id)).toEqual({ status: "pending_payment", payment_stage: "awaiting_transfer" });
+    await markTransferred(b.id);
+    expect((await stage(b.id)).payment_stage).toBe("awaiting_receipt");
+    // الحقول المطلوبة
+    await expect(submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r.png", declaredMime: "image/png", payerName: "" })).rejects.toMatchObject({ code: "payer" });
+    await expect(submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r.png", declaredMime: "image/png", acknowledged: false })).rejects.toBeInstanceOf(ReceiptInputError);
+    await expect(submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r.png", declaredMime: "image/png", transferDate: "2099-01-01" })).rejects.toMatchObject({ code: "date" });
+    // صورة صحيحة ← مرفوع بانتظار المراجعة، والحجز لم يتأكد
+    await submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r.png", declaredMime: "image/png" });
+    expect(await stage(b.id)).toEqual({ status: "pending_payment", payment_stage: "receipt_submitted" });
+    // تأكيد دون التحقق من الاسم والتاريخ ودون سبب استثنائي ← مرفوض
+    await expect(markBookingPaid(b.id, null, null)).rejects.toBeInstanceOf(ManualPaymentError);
+    // رفض بسبب واضح
+    await expect(rejectReceipt(b.id, null, "bogus", null)).rejects.toBeInstanceOf(ManualPaymentError);
+    const rj = await rejectReceipt(b.id, null, "date_missing", null);
+    expect(rj.waUrl).toContain("wa.me");
+    expect(decodeURIComponent(rj.waUrl!)).toContain("تاريخ الحوالة غير ظاهر");
+    expect((await stage(b.id)).payment_stage).toBe("receipt_rejected");
+    // إعادة الرفع ← مرفوع مجددًا، والسابق يبقى في السجل مرفوضًا
+    await submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r2.png", declaredMime: "image/png" });
+    const rs = await getDb().selectFrom("payment_receipts").select(["review_status", "review_reason"]).orderBy("created_at").execute();
+    expect(rs.map((x) => x.review_status)).toEqual(["rejected", "pending"]);
+    expect(rs[0].review_reason).toContain("تاريخ الحوالة");
+    // تأكيد مع التحقق ← مؤكد، والإيصال مقبول
+    await markBookingPaid(b.id, null, null, { nameVisible: true, dateVisible: true });
+    expect(await stage(b.id)).toEqual({ status: "confirmed", payment_stage: null });
+    expect((await getDb().selectFrom("payment_receipts").select("review_status").orderBy("created_at", "desc").executeTakeFirstOrThrow()).review_status).toBe("accepted");
+  });
+
+  it("التأكيد الاستثنائي (دون تحقق) يُسجَّل في سجل التدقيق بسببه", async () => {
+    const b = await book();
+    await submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r.png", declaredMime: "image/png" });
+    await markBookingPaid(b.id, null, null, { nameVisible: true, exceptionReason: "تحققت من كشف الحساب، والتاريخ مقصوص في الصورة" });
+    const a = await getDb().selectFrom("audit_log").select(["action", "details"]).where("action", "=", "booking.manual_paid_exception").executeTakeFirstOrThrow();
+    expect(JSON.stringify(a.details)).toContain("مقصوص");
+  });
+
+  it("يرفض أنواع الملفات غير المسموحة على الخادم", async () => {
+    const b = await book();
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    await expect(submitReceipt({ bookingId: b.id, file: svg, by: "customer", filename: "r.svg", declaredMime: "image/svg+xml" })).rejects.toBeInstanceOf(ReceiptTypeError);
+    await expect(submitReceipt({ bookingId: b.id, file: Buffer.from("MZ\x90\x00 fake exe"), by: "customer", filename: "r.pdf", declaredMime: "application/pdf" })).rejects.toBeInstanceOf(ReceiptTypeError);
+    await expect(submitReceipt({ bookingId: b.id, file: png(), by: "customer", filename: "r.jpg", declaredMime: "image/jpeg" })).rejects.toBeInstanceOf(ReceiptTypeError);
+    expect((await stage(b.id)).payment_stage).toBe("awaiting_transfer");
+  });
+});
+
+import { consumeRecoveryCode, generateRecoveryCodes, storeRecoveryCodes } from "@/lib/auth/recovery";
+describe("رموز استعادة التحقق الثنائي", () => {
+  it("كل رمز يُستخدم مرة واحدة، ولا تُخزَّن الرموز نفسها", async () => {
+    const u = await getDb().insertInto("users").values({ email: `rc${Date.now()}@test.local`, name: "منسق", password_hash: "x", role: "coordinator" }).returning("id").executeTakeFirstOrThrow();
+    const codes = generateRecoveryCodes();
+    await storeRecoveryCodes(u.id, codes);
+    const row = await getDb().selectFrom("users").select("recovery_codes").where("id", "=", u.id).executeTakeFirstOrThrow();
+    expect(JSON.stringify(row.recovery_codes)).not.toContain(codes[0]);
+    expect(await consumeRecoveryCode(u.id, codes[0].toUpperCase())).toBe(true);
+    expect(await consumeRecoveryCode(u.id, codes[0])).toBe(false);
+    expect(await consumeRecoveryCode(u.id, "aaaaa-bbbbb")).toBe(false);
   });
 });

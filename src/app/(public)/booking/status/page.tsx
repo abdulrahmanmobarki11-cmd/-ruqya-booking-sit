@@ -6,6 +6,16 @@ import { db } from "@/lib/db";
 import { getBookingForCustomer, groupBookingsOf, MANUAL_PROVIDER } from "@/lib/booking/service";
 import { buildBookingMessage } from "@/lib/notifications/notify";
 import { receiptsFor } from "@/lib/payments/receipts";
+import { RECEIPT_ACCEPT } from "@/lib/payments/receipt-file";
+import { REJECT_REASONS, stageLabel, stageOf } from "@/lib/booking/payment-stage";
+import { renderTemplate } from "@/lib/notifications/templates";
+import { riyadhDay } from "@/lib/time";
+
+/** ترجمة سبب الرفض المحفوظ (بالعربية) لمن يتصفح بالإنجليزية. */
+function rejectReasonEn(ar: string) {
+  const hit = Object.values(REJECT_REASONS).find(([a]) => ar.startsWith(a));
+  return hit ? hit[1] + ar.slice(hit[0].length) : ar;
+}
 import { waLink } from "@/lib/notifications/templates";
 import { MapButton } from "@/components/MapButton";
 import { contentFor } from "@/lib/i18n/content";
@@ -96,35 +106,50 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
   );
 
   if (pendingManual) {
-    const [payMsg, receipts] = await Promise.all([buildBookingMessage(members[0], "payment_request"), receiptsFor(b.id)]);
+    const [payMsg, receipts, bookingCfg] = await Promise.all([buildBookingMessage(members[0], "payment_request"), receiptsFor(b.id), getSetting("booking")]);
+    const stage = stageOf(b);
     const notice = sp.receipt ? d.receiptMsg[sp.receipt] : null;
+    const okNotice = sp.receipt === "ok" || sp.receipt === "dup" || sp.receipt === "step";
     const bankReady = Boolean(bank.accountName && (bank.iban || bank.accountNumber));
+    const pendingTotal = members.filter((m) => m.status === "pending_payment").reduce((a, m) => a + m.price_halalas, 0);
+    const amountLabel = fmtSar(pendingTotal, lang);
+    const deadline = b.payment_due_at ? `${fmtWhen(b.payment_due_at, lang)} ${d.ksaTime}` : "—";
+    const instructions = renderTemplate(lang === "en" ? bank.instructionsEn : bank.instructionsAr, { reference: ref, amount: amountLabel, deadline, service: content.serviceName });
+    const rejected = stage === "receipt_rejected" ? receipts.find((r) => r.review_status === "rejected") : undefined;
+    const showForm = stage !== "awaiting_transfer" || (sp.receipt && !okNotice);
+    const today = riyadhDay();
     return (
       <div className="narrow" style={{ margin: "0 auto" }}>
         <div className="card">
-          <AutoRefresh seconds={120} />
-          <div className="alert alert-warning">
-            <strong>{d.receivedStrong}</strong><br />
-            {d.receivedBody}
-            {b.payment_due_at && d.payBefore(fmtWhen(b.payment_due_at, lang))}
-          </div>
+          {stage === "receipt_submitted" && <AutoRefresh seconds={120} />}
+          <p style={{ margin: "0 0 8px" }}><span className={`badge ${stage === "receipt_rejected" ? "badge-danger" : stage === "receipt_submitted" ? "badge-info" : "badge-warning"}`}>{stageLabel(stage, lang)}</span></p>
           <h1>{d.requestTitle}</h1>
           {details}
+          <div className="alert alert-warning" style={{ marginTop: 16, marginBottom: 0 }}>{d.notConfirmedUntilReview}</div>
         </div>
 
         <section className="card" aria-labelledby="pay-title">
           <h2 id="pay-title">{d.payTitle}</h2>
           {bankReady ? (
             <>
+              <table className="summary"><tbody>
+                <tr><th scope="row">{d.beneficiary}</th><td>{bank.accountName}</td></tr>
+                {bank.bankName && <tr><th scope="row">{d.bankNameLbl}</th><td>{bank.bankName}</td></tr>}
+                {bank.iban && <tr><th scope="row">{d.ibanLbl}</th><td dir="ltr" style={{ textAlign: "end" }}><strong>{bank.iban}</strong></td></tr>}
+                {bank.accountNumber && <tr><th scope="row">{d.accountLbl}</th><td dir="ltr" style={{ textAlign: "end" }}>{bank.accountNumber}</td></tr>}
+                <tr className="total"><th scope="row">{d.amountDue}</th><td>{amountLabel}</td></tr>
+                <tr><th scope="row">{d.transferDesc}</th><td dir="ltr" style={{ textAlign: "end" }}><strong>{ref}</strong></td></tr>
+                <tr><th scope="row">{d.deadlineLbl}</th><td>{deadline}</td></tr>
+              </tbody></table>
+              <p style={{ marginTop: 12 }}>{instructions}</p>
               {bank.qrDataUrl && (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- صورة مضمّنة من الإعدادات */}
-                  <img className="bank-qr" src={bank.qrDataUrl} alt={d.bankQrAlt} />
-                  <p style={{ textAlign: "center", marginTop: 0 }}><a href={bank.qrDataUrl} download="bank-qr.png" className="small">{d.bankQrDownload}</a></p>
-                </>
+                // eslint-disable-next-line @next/next/no-img-element -- صورة مضمّنة من الإعدادات
+                <img className="bank-qr" src={bank.qrDataUrl} alt={d.bankQrAlt} width={240} height={240} />
               )}
-              <h3>{d.payMsgTitle}</h3>
-              <pre className="pay-msg" dir={lang === "en" ? "ltr" : "rtl"}>{payMsg.body}</pre>
+              <details style={{ marginTop: 8 }}>
+                <summary className="small" style={{ cursor: "pointer" }}>{d.payMsgTitle}</summary>
+                <pre className="pay-msg" dir={lang === "en" ? "ltr" : "rtl"}>{payMsg.body}</pre>
+              </details>
             </>
           ) : (
             <div className="alert alert-info">{d.bankMissing}</div>
@@ -132,19 +157,49 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
         </section>
 
         <section className="card" id="receipt" aria-labelledby="receipt-title">
-          <h2 id="receipt-title">{d.receiptTitle}</h2>
-          {notice && <div className={`alert ${sp.receipt === "ok" || sp.receipt === "dup" ? "alert-success" : "alert-danger"}`} role="status">{notice}</div>}
-          {receipts.length > 0 && <p><strong>{d.receiptCount(receipts.length)}</strong></p>}
-          <form className="receipt-form" method="post" action="/api/receipts" encType="multipart/form-data">
-            <input type="hidden" name="ref" value={ref} />
-            <input type="hidden" name="t" value={t} />
-            <div className="field">
-              <label htmlFor="file">{d.receiptTitle} (PDF)</label>
-              <input id="file" name="file" type="file" accept="application/pdf,.pdf" required aria-describedby="file-hint" />
-              <div className="hint" id="file-hint">{d.receiptHint}</div>
-            </div>
-            <button className="btn btn-block" type="submit">{d.receiptBtn}</button>
-          </form>
+          <h2 id="receipt-title">{d.receiptStepTitle}</h2>
+          {notice && <div className={`alert ${okNotice ? "alert-success" : "alert-danger"}`} role="status">{notice}</div>}
+          {rejected && (
+            <div className="alert alert-danger" role="alert"><strong>{stageLabel("receipt_rejected", lang)}</strong>
+              {rejected.review_reason && <div>{d.rejectReasonLbl}: {lang === "en" ? rejectReasonEn(rejected.review_reason) : rejected.review_reason}</div>}</div>
+          )}
+          {stage === "receipt_submitted" && !notice && <div className="alert alert-info">{d.submittedNote}</div>}
+          <p><strong>{d.receiptRequiredText}</strong></p>
+          {!showForm ? (
+            <form method="post" action="/api/receipts">
+              <input type="hidden" name="ref" value={ref} />
+              <input type="hidden" name="t" value={t} />
+              <input type="hidden" name="action" value="transferred" />
+              <p className="small muted">{d.transferredHint}</p>
+              <button className="btn btn-block" type="submit">{d.transferredBtn}</button>
+            </form>
+          ) : (
+            <form className="receipt-form" method="post" action="/api/receipts" encType="multipart/form-data">
+              <input type="hidden" name="ref" value={ref} />
+              <input type="hidden" name="t" value={t} />
+              <input type="hidden" name="action" value="upload" />
+              {stage === "receipt_submitted" && <h3>{d.replaceTitle}</h3>}
+              <div className="field">
+                <label htmlFor="payerName">{d.payerNameLbl} <span aria-hidden="true" style={{ color: "var(--danger)" }}>*</span></label>
+                <input id="payerName" name="payerName" type="text" required minLength={3} maxLength={100} autoComplete="off" aria-describedby="payer-hint" />
+                <div className="hint" id="payer-hint">{d.payerNameHint}</div>
+              </div>
+              <div className="field">
+                <label htmlFor="transferDate">{d.transferDateLbl} <span aria-hidden="true" style={{ color: "var(--danger)" }}>*</span></label>
+                <input id="transferDate" name="transferDate" type="date" required max={today} dir="ltr" />
+              </div>
+              <div className="field">
+                <label htmlFor="file">{d.receiptFileLbl} <span aria-hidden="true" style={{ color: "var(--danger)" }}>*</span></label>
+                <input id="file" name="file" type="file" accept={RECEIPT_ACCEPT} required aria-describedby="file-hint" />
+                <div className="hint" id="file-hint">{d.receiptFileHint(bookingCfg.receiptMaxMb)}</div>
+              </div>
+              <div className="field">
+                <label className="checkbox"><input type="checkbox" name="ack" value="1" required /> <span>{d.receiptAck}</span></label>
+              </div>
+              <button className="btn btn-block" type="submit">{stage === "receipt_submitted" ? d.replaceBtn : d.receiptSubmitBtn}</button>
+            </form>
+          )}
+          {receipts.length > 0 && <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>{d.receiptCount(receipts.length)}</p>}
         </section>
 
         <div className="card">

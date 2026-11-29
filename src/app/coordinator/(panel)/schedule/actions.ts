@@ -96,6 +96,7 @@ export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): 
     priceHalalas: Math.round(price * 100),
     holdMinutes: num(fd, "holdMinutes"), calendarDays: num(fd, "calendarDays"), reminderHoursBefore: num(fd, "reminderHours"),
     maxPatientsPerBooking: num(fd, "maxPatients"),
+    receiptMaxMb: num(fd, "receiptMaxMb"),
     paymentMode: (fd.get("paymentMode") === "online" ? "online" : "manual_transfer") as "online" | "manual_transfer",
     manualPaymentHours: num(fd, "manualPaymentHours"),
     autoCancelUnpaid: fd.get("autoCancelUnpaid") === "1",
@@ -110,6 +111,7 @@ export async function saveBookingSettingsAction(_: ActionResult, fd: FormData): 
   if (next.holdMinutes < 5 || next.holdMinutes > 60) return { error: "مهلة الحجز المؤقت بين 5 و60 دقيقة" };
   if (next.calendarDays < 7 || next.calendarDays > 120) return { error: "عدد أيام التقويم بين 7 و120" };
   if (next.reminderHoursBefore < 1 || next.reminderHoursBefore > 72) return { error: "مدة التذكير بين 1 و72 ساعة" };
+  if (!Number.isInteger(next.receiptMaxMb) || next.receiptMaxMb < 1 || next.receiptMaxMb > 20) return { error: "حجم ملف الإيصال بين 1 و20 ميجابايت" };
   if (!Number.isInteger(next.maxPatientsPerBooking) || next.maxPatientsPerBooking < 1 || next.maxPatientsPerBooking > 10) return { error: "عدد المرضى في الطلب الواحد بين 1 و10" };
   if (next.priceHalalas !== current.priceHalalas && fd.get("confirmPrice") !== "1") return { error: "لتغيير السعر يجب تأكيد ذلك صراحة." };
   await saveSetting("booking", next, user.id, str(fd, "note") || undefined);
@@ -157,6 +159,8 @@ export async function saveBankAction(_: ActionResult, fd: FormData): Promise<Act
   await saveSetting("bank", {
     bankName: str(fd, "bankName").slice(0, 80), accountName: str(fd, "accountName").slice(0, 160),
     accountNumber, iban, qrDataUrl,
+    instructionsAr: String(fd.get("instructionsAr") ?? "").trim().slice(0, 1000) || current.instructionsAr,
+    instructionsEn: String(fd.get("instructionsEn") ?? "").trim().slice(0, 1000) || current.instructionsEn,
   }, user.id, "الحساب البنكي");
   await audit(user, "settings.bank");
   revalidatePath("/coordinator/schedule");

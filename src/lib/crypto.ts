@@ -58,3 +58,8 @@ export function decryptBuffer(blob: Buffer): Buffer {
   return Buffer.concat([d.update(blob.subarray(28)), d.final()]);
 }
 export function sha256Buffer(b: Buffer) { return crypto.createHash("sha256").update(b).digest("hex"); }
+
+/** بصمة مفتاحية (HMAC) لغرض محدد — لمقارنة قيم حساسة دون تخزينها. */
+export function keyedHash(purpose: string, value: string): string {
+  return crypto.createHmac("sha256", encKey()).update(`${purpose}:${value}`).digest("hex");
+}

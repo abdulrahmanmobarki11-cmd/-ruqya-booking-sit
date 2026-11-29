@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/coordinator", label: "الرئيسية", group: "عام", perm: "dashboard.view" },
   { href: "/coordinator/today", label: "مواعيد اليوم والحضور", group: "التشغيل", perm: "bookings.view" },
-  { href: "/coordinator/pending", label: "بانتظار الدفع", group: "التشغيل", perm: "payments.view" },
+  { href: "/coordinator/pending", label: "المدفوعات والإيصالات", group: "التشغيل", perm: "payments.view" },
   { href: "/coordinator/bookings", label: "الحجوزات", group: "التشغيل", perm: "bookings.view" },
   { href: "/coordinator/cancelled", label: "الحجوزات الملغاة", group: "التشغيل", perm: "bookings.view" },
   { href: "/coordinator/patients", label: "المرضى", group: "التشغيل", perm: "bookings.view" },
@@ -35,7 +35,8 @@ const NAV: (NavItem & { perm: Permission })[] = [
 ];
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser();
+  // التخطيط يعرض التنقل فقط؛ كل صفحة تتحقق بنفسها (ومنها إلزام التحقق الثنائي)
+  const user = await requireUser(undefined, { allowMfaSetup: true });
   const items = NAV.filter((n) => user.permissions.has(n.perm)).map(({ href, label, group }) => ({ href, label, group }));
   const pay = integrationStatus().payment;
   const online = (await getSetting("booking")).paymentMode === "online";
