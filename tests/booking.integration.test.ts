@@ -585,3 +585,26 @@ describe("رموز استعادة التحقق الثنائي", () => {
     expect(await consumeRecoveryCode(u.id, "aaaaa-bbbbb")).toBe(false);
   });
 });
+
+import { bookingOpen, bookingReadiness, resetReadinessCache } from "@/lib/readiness";
+describe("جاهزية استقبال الحجوزات", () => {
+  const saved = { ...process.env };
+  afterAll(() => { for (const k of ["ENFORCE_BOOKING_READINESS", "PUBLIC_SITE_URL", "UPLOADS_DIR"]) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } resetReadinessCache(); });
+  it("يُعطَّل الحجز حين ينقص شيء أساسي، ويفتح حين تكتمل البنود", async () => {
+    process.env.ENFORCE_BOOKING_READINESS = "true";
+    process.env.PUBLIC_SITE_URL = "https://booking.example.org";
+    process.env.UPLOADS_DIR = path.join(os.tmpdir(), `ruqya-ready-${process.pid}`);
+    resetReadinessCache();
+    let r = await bookingReadiness({ fresh: true });
+    expect(r.ready).toBe(false);
+    expect(r.checks.filter((c) => !c.ok).map((c) => c.key).sort()).toEqual(["bank", "coordinator", "policies"]);
+    expect(await bookingOpen()).toBe(false);
+    await getDb().insertInto("users").values({ email: `ready${Date.now()}@test.local`, name: "منسق", password_hash: "x", role: "coordinator", totp_enabled: true }).execute();
+    await getDb().insertInto("settings").values({ key: "bank", value: JSON.stringify({ bankName: "بنك", accountName: "حساب تجريبي", accountNumber: "", iban: "SA2380000000123456789012", qrDataUrl: "" }) }).execute();
+    await getDb().insertInto("settings").values({ key: "content", value: JSON.stringify({}) }).execute();
+    r = await bookingReadiness({ fresh: true });
+    expect(r.ready).toBe(true);
+    resetReadinessCache();
+    expect(await bookingOpen()).toBe(true);
+  });
+});

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { bookingOpen } from "@/lib/readiness";
 import { BookingError, bookingErrorText, createBookingGroup } from "@/lib/booking/service";
 import { db } from "@/lib/db";
 import { notifyBooking } from "@/lib/notifications/notify";
@@ -13,6 +14,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const lang = langFromRequest(req);
   const L = (ar: string, en: string) => (lang === "en" ? en : ar);
+  if (!(await bookingOpen())) {
+    return NextResponse.json({ error: lang === "en" ? "Online booking is not available yet" : "الحجز عبر الموقع غير متاح حاليًا" }, { status: 503 });
+  }
   const ip = clientIpFrom(req.headers);
   if (!(await rateLimit(`book:${ip}`, 8, 600))) {
     return NextResponse.json({ error: L("محاولات كثيرة. يرجى الانتظار عشر دقائق ثم المحاولة مجددًا.", "Too many attempts. Please wait ten minutes and try again.") }, { status: 429 });

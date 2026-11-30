@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { pageMeta } from "@/lib/seo";
 import { Announcements } from "@/components/Announcements";
 import { BookingWizard } from "@/components/BookingWizard";
+import { BookingClosed } from "@/components/BookingClosed";
+import { bookingOpen } from "@/lib/readiness";
 import { getCalendar } from "@/lib/booking/availability";
 import { contentFor } from "@/lib/i18n/content";
 import { t } from "@/lib/i18n/dict";
@@ -15,6 +17,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function BookPage() {
   const lang = await getLang();
+  if (!(await bookingOpen())) {
+    return (
+      <div className="narrow" style={{ margin: "0 auto" }}>
+        <h1>{t(lang).bookTitle}</h1>
+        <BookingClosed lang={lang} whatsapp={(await getSetting("contact")).coordinatorWhatsapp} />
+      </div>
+    );
+  }
   const [{ days, nearest }, booking, raw, schedule] = await Promise.all([getCalendar(), getSetting("booking"), getSetting("content"), getSetting("schedule")]);
   const content = contentFor(raw, lang, fmtSar(booking.priceHalalas, lang));
   const pLabel = (key: string, ar: string) => periodLabel(key, schedule.periods.find((p) => p.key === key)?.label ?? ar, lang);

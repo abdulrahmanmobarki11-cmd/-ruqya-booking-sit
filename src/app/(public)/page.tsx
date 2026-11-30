@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Announcements } from "@/components/Announcements";
 import { Prose } from "@/components/Prose";
 import { MapButton } from "@/components/MapButton";
+import { BookingClosed } from "@/components/BookingClosed";
+import { bookingOpen } from "@/lib/readiness";
 import { SupportHours } from "@/components/SupportHours";
 import { getCalendar } from "@/lib/booking/availability";
 import { getPublicContent } from "@/lib/content";
@@ -23,7 +25,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const lang = await getLang();
   const d = t(lang);
   const { content: raw, isPreview } = await getPublicContent(sp.preview);
-  const [booking, { nearest }, contact] = await Promise.all([getSetting("booking"), getCalendar(), getSetting("contact")]);
+  const open = await bookingOpen();
+  const [booking, { nearest }, contact] = await Promise.all([getSetting("booking"), open ? getCalendar() : Promise.resolve({ nearest: null }), getSetting("contact")]);
   const content = contentFor(raw, lang, fmtSar(booking.priceHalalas, lang));
   return (
     <div className="narrow" style={{ margin: "0 auto" }}>
@@ -37,7 +40,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <span className="price-tag">{fmtSar(booking.priceHalalas, lang)} <span className="small">{d.perSession}</span></span>
           <span className="badge">{d.duration}</span>
         </div>
-        {nearest ? (
+        {!open ? (
+          <BookingClosed lang={lang} whatsapp={contact.coordinatorWhatsapp} />
+        ) : nearest ? (
           <div className="nearest">
             <div className="small muted">{d.nearest}</div>
             <div className="nearest-day">{fmtDay(nearest.day, lang)}</div>

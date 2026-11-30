@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { bookingOpen } from "@/lib/readiness";
 import { blindIndex } from "@/lib/crypto";
 import { findNearestSlot } from "@/lib/booking/availability";
 import { eligibilityFor } from "@/lib/patients/rules";
@@ -18,6 +19,9 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   const lang = langFromRequest(req);
+  if (!(await bookingOpen())) {
+    return NextResponse.json({ error: lang === "en" ? "Online booking is not available yet" : "الحجز عبر الموقع غير متاح حاليًا" }, { status: 503 });
+  }
   if (!(await rateLimit(`pcheck:${clientIpFrom(req.headers)}`, 20, 3600))) {
     return NextResponse.json({ error: lang === "en" ? "Too many attempts, please try later" : "محاولات كثيرة، حاول لاحقًا" }, { status: 429 });
   }

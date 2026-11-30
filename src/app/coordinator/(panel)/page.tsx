@@ -5,6 +5,7 @@ import { ensureWeeklyNotices } from "@/lib/schedule/notices";
 import { daySummary, pendingCounts, rangeStats, upcomingOpenness } from "@/lib/coordinator/stats";
 import { BOOKING_STATUS_AR } from "@/lib/booking/statuses";
 import { getSetting } from "@/lib/settings";
+import { bookingReadiness } from "@/lib/readiness";
 import { addDays, formatDayAr, formatDayShortAr, formatSar, formatTimeAr, riyadhDay } from "@/lib/time";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -12,6 +13,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const today = riyadhDay();
   const canSeePeople = user.permissions.has("bookings.view");
+  const readiness = await bookingReadiness({ fresh: true });
   const [todaySum, pend, month, openness] = await Promise.all([
     daySummary(today), pendingCounts(), rangeStats(today.slice(0, 8) + "01", today), upcomingOpenness(14),
   ]);
@@ -30,6 +32,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <>
       {sp.denied && <div className="alert alert-danger">ليست لديك صلاحية للوصول إلى تلك الصفحة.</div>}
       <h1>الرئيسية</h1>
+      {!readiness.ready && (
+        <section className="card" style={{ borderColor: "var(--warning)" }} aria-labelledby="ready-title">
+          <h2 id="ready-title">جاهزية استقبال الحجوزات الحقيقية</h2>
+          <p className="small">{readiness.enforced
+            ? "الحجز عبر الموقع معطّل الآن، والموقع يعمل كصفحة تعريفية حتى تكتمل البنود التالية:"
+            : "بيئة تطوير: الحجز يعمل، لكن هذه البنود مطلوبة قبل النشر للعامة:"}</p>
+          <ul style={{ listStyle: "none", paddingInlineStart: 0 }}>
+            {readiness.checks.map((c) => (
+              <li key={c.key} style={{ marginBottom: 6 }}>
+                <span className={`badge ${c.ok ? "badge-success" : "badge-danger"}`}>{c.ok ? "جاهز" : "ناقص"}</span> {c.label}
+                {!c.ok && <div className="small muted">{c.fix}</div>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="muted">{formatDayAr(today)}</p>
 
       {!contact.coordinatorWhatsapp && (
