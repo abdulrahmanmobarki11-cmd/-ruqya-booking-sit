@@ -113,7 +113,7 @@ describe("ساعات خدمة العملاء على واتساب", () => {
 describe("محتوى الخدمة", () => {
   it("النصوص كما زوّدها صاحب الخدمة، والسعر من الإعدادات", () => {
     expect(DEFAULT_CONTENT.aboutSheikh).toBe("الشيخ علاء المباركي لديه خبرة تزيد على 33 عامًا في مجال الرقية الشرعية، ويقدّم جلسات قراءة فردية وخاصة.");
-    expect(DEFAULT_CONTENT.ruqyahMethod).toContain("ولا تشمل الجلسة الكي أو وصفات الطب الشعبي أو ممارسات علاجية أخرى.");
+    expect(DEFAULT_CONTENT.ruqyahMethod).toBe("تعتمد الرقية التي يقدمها الشيخ علاء المباركي على قراءة القرآن الكريم على المريض قراءةً فردية، وفق ما يلتزم به الشيخ في الرقية الشرعية فقط.");
     const ar = contentFor(DEFAULT_CONTENT, "ar", "150 ر.س");
     expect(ar.sessionInfo).toContain("رسوم الجلسة 150 ر.س، وتشمل قراءة فردية مدتها 10 دقائق.");
     expect(ar.sessionInfo).not.toContain("{price}");

@@ -123,9 +123,9 @@ export const DEFAULT_CONTENT: SiteContent = {
   aboutSheikh: "الشيخ علاء المباركي لديه خبرة تزيد على 33 عامًا في مجال الرقية الشرعية، ويقدّم جلسات قراءة فردية وخاصة.",
   aboutSheikhEn: "Sheikh Alaa Al-Mubaraki has more than 33 years of experience in Ruqyah, and offers individual, private reading sessions.",
   ruqyahMethod:
-    "تعتمد الرقية التي يقدمها الشيخ علاء المباركي على قراءة القرآن الكريم على المريض قراءةً فردية، وفق ما يلتزم به الشيخ في الرقية الشرعية. ولا تشمل الجلسة الكي أو وصفات الطب الشعبي أو ممارسات علاجية أخرى.",
+    "تعتمد الرقية التي يقدمها الشيخ علاء المباركي على قراءة القرآن الكريم على المريض قراءةً فردية، وفق ما يلتزم به الشيخ في الرقية الشرعية فقط.",
   ruqyahMethodEn:
-    "The Ruqyah offered by Sheikh Alaa Al-Mubaraki is based on reciting the Holy Quran over the patient individually, in line with the Sheikh's practice of Ruqyah. The session does not include cauterization (kayy), folk-medicine remedies or any other treatment practices.",
+    "The Ruqyah offered by Sheikh Alaa Al-Mubaraki is based on reciting the Holy Quran over the patient individually, strictly in line with the Sheikh's practice of Ruqyah.",
   sessionInfo: [
     "- الرقية فردية وخاصة، ولا توجد قراءة جماعية.",
     "- كل موعد مخصص لمريض واحد فقط.",
