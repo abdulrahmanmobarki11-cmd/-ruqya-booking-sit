@@ -1,0 +1,23 @@
+# Caddy: يصدر شهادتي HTTPS تلقائيًا (لكل نطاق) ويجددهما، ويحوّل الطلبات إلى الموقع.
+# النطاقان يخدمهما التطبيق نفسه؛ التطبيق يفصل بينهما: لوحة المنسق لا تُفتح على نطاق العميل،
+# ونطاق المنسق لا يعرض صفحات العميل. الحماية الفعلية تسجيل الدخول والتفويض على الخادم.
+(common) {
+	encode zstd gzip
+	# حد حجم الطلب (الإيصال حتى 20 ميجابايت حسب الإعدادات)
+	request_body {
+		max_size 25MB
+	}
+	header -Server
+	reverse_proxy app:3000
+}
+
+# واجهة العميل
+{$DOMAIN} {
+	import common
+}
+
+# واجهة المنسق
+{$COORDINATOR_DOMAIN} {
+	import common
+	header X-Robots-Tag "noindex, nofollow"
+}
