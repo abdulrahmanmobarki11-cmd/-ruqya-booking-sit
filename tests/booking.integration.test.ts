@@ -595,13 +595,20 @@ describe("جاهزية استقبال الحجوزات", () => {
     process.env.PUBLIC_SITE_URL = "https://booking.example.org";
     process.env.UPLOADS_DIR = path.join(os.tmpdir(), `ruqya-ready-${process.pid}`);
     resetReadinessCache();
+    // جدول المستخدمين لا يُفرَّغ بين التشغيلات: أزل حسابات هذا الاختبار من تشغيل سابق
+    await getDb().deleteFrom("users").where("email", "like", "ready%@test.local").execute();
     let r = await bookingReadiness({ fresh: true });
     expect(r.ready).toBe(false);
-    expect(r.checks.filter((c) => !c.ok).map((c) => c.key).sort()).toEqual(["bank", "coordinator", "policies"]);
+    expect(r.checks.filter((c) => !c.ok).map((c) => c.key).sort()).toEqual(["bank", "coordinator", "offsite", "policies", "restore"]);
     expect(await bookingOpen()).toBe(false);
     await getDb().insertInto("users").values({ email: `ready${Date.now()}@test.local`, name: "منسق", password_hash: "x", role: "coordinator", totp_enabled: true }).execute();
     await getDb().insertInto("settings").values({ key: "bank", value: JSON.stringify({ bankName: "بنك", accountName: "حساب تجريبي", accountNumber: "", iban: "SA2380000000123456789012", qrDataUrl: "" }) }).execute();
     await getDb().insertInto("settings").values({ key: "content", value: JSON.stringify({}) }).execute();
+    // نسخة خارجية قديمة (أكثر من 48 ساعة) لا تكفي، ولا يكفي النسخ دون اختبار استعادة
+    await getDb().insertInto("settings").values({ key: "backup_status", value: JSON.stringify({ lastOffsiteAt: new Date(Date.now() - 50 * 3600e3).toISOString(), lastRestoreTestAt: null }) }).execute();
+    r = await bookingReadiness({ fresh: true });
+    expect(r.checks.filter((c) => !c.ok).map((c) => c.key).sort()).toEqual(["offsite", "restore"]);
+    await getDb().updateTable("settings").set({ value: JSON.stringify({ lastOffsiteAt: new Date().toISOString(), lastOffsiteFile: "x.tar.enc", lastRestoreTestAt: new Date().toISOString(), lastRestoreTestDetail: "ok" }) }).where("key", "=", "backup_status").execute();
     r = await bookingReadiness({ fresh: true });
     expect(r.ready).toBe(true);
     resetReadinessCache();

@@ -23,6 +23,7 @@ export default async function Contact({ searchParams }: { searchParams: Promise<
       <SupportHours contact={contact} lang={lang} headingLevel={1} />
       <section className="card">
         <p style={{ whiteSpace: "pre-line" }}>{content.contactText}</p>
+        <p className="small">{d.locationLine}</p>
         <MapButton url={contact.mapUrl} label={d.mapBtn} />
         <hr />
         <p className="small muted" style={{ marginBottom: 0 }}>{d.contactFoot}</p>

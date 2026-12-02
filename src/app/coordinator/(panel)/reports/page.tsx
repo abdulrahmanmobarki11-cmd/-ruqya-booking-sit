@@ -60,7 +60,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
             <div className="bar" role="img" aria-label={`${p.label}: ${s.byPeriod[p.key] ?? 0}`}><span style={{ width: `${((s.byPeriod[p.key] ?? 0) / maxP) * 100}%` }} /></div>
           </div>
         ))}
-        <p className="small muted">ملاحظة: سعة الفترات مختلفة (4/6/16، وليالي رمضان فترة واحدة)، فالعدد الأعلى لا يعني بالضرورة طلبًا نسبيًا أعلى.</p>
+        <p className="small muted">ملاحظة: سعة الفترات مختلفة (5/6/15، وليالي رمضان فترة واحدة)، فالعدد الأعلى لا يعني بالضرورة طلبًا نسبيًا أعلى.</p>
       </section>
       <section className="card">
         <h2>الحجوزات حسب اليوم</h2>

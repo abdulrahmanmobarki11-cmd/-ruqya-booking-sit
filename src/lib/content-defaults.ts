@@ -53,8 +53,8 @@ export const DEFAULT_CONTENT: SiteContent = {
     "- يُرجى عدم التأخر عن موعدك أكثر من 15 دقيقة.",
     "",
     "## طلب التأجيل أو الاسترداد",
-    "- تُقبل طلبات استرجاع مبلغ الحجز أو تأجيل الموعد عند إشعارنا عبر واتساب قبل الموعد بـ 24 ساعة على الأقل.",
-    "- في حال الغياب أو الاعتذار في نفس يوم الموعد لا يحق لك المطالبة بمبلغ الحجز.",
+    "- تُقبل طلبات استرجاع مبلغ الحجز أو تأجيل الموعد عند إشعارنا عبر واتساب قبل الموعد بيوم (24 ساعة) على الأقل.",
+    "- الاعتذار في يوم الموعد نفسه أو الغياب يخضع لهذه السياسة: لا يحق لك المطالبة بمبلغ الحجز، وقبول أي استرداد أو تأجيل استثناءً يعود لقرار الشيخ.",
     "- يُرجى إرفاق صورة رسالة تأكيد الحجز أو ذكر رقم الحجز عند إرسال الطلب.",
     "- يُنفَّذ الاسترداد المعتمد بتحويل بنكي إلى حسابك، وقد تختلف مدة ظهوره حسب البنك.",
     "",
@@ -95,8 +95,8 @@ export const DEFAULT_CONTENT: SiteContent = {
     "- Please do not be more than 15 minutes late.",
     "",
     "## Rescheduling or refund requests",
-    "- Refund or rescheduling requests are accepted if you notify us on WhatsApp at least 24 hours before the appointment.",
-    "- If you do not attend, or cancel on the day of the appointment, you are not entitled to claim the booking amount.",
+    "- Refund or rescheduling requests are accepted if you notify us on WhatsApp at least one day (24 hours) before the appointment.",
+    "- Cancelling on the day of the appointment, or not attending, is subject to this policy: you are not entitled to claim the booking amount, and any exceptional refund or rescheduling is at the Sheikh's discretion.",
     "- Please include a screenshot of your booking confirmation or your booking number.",
     "- Approved refunds are made by bank transfer to your account; the time it takes to appear depends on your bank.",
     "",
@@ -184,6 +184,6 @@ export const DEFAULT_CONTENT: SiteContent = {
     "## Can I book on Saturday?",
     "No. Saturday is for WhatsApp inquiries only; it is not a day for Ruqyah session bookings.",
   ].join("\n"),
-  // 4: أُضيفت «طبيعة الجلسة». 5: حجز عدة مرضى، والإيصال، ومهلة 24 ساعة للاسترداد/التأجيل، وملاحظات الحالة.
-  policyVersion: "5",
+  // 4: أُضيفت «طبيعة الجلسة». 5: حجز عدة مرضى، والإيصال، ومهلة 24 ساعة للاسترداد/التأجيل، وملاحظات الحالة. 6: «قبل الموعد بيوم»، واعتذار اليوم نفسه بقرار الشيخ.
+  policyVersion: "6",
 };

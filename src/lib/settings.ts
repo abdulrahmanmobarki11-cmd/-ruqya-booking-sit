@@ -143,6 +143,15 @@ export const DEFAULT_TEMPLATES: MessageTemplates = {
     "السلام عليكم {name}،\nنعتذر، أُلغي موعدك رقم {reference} ({date} - {time}) لعدم السداد في الوقت المحدد.\nيمكنك الحجز مرة أخرى حسب المواعيد المتوفرة: {link}",
 };
 
+/** حالة النسخ الاحتياطي خارج الخادم واختبار الاستعادة — تكتبها سكربتات الخادم (deploy/backup-offsite.sh وdeploy/restore.sh). */
+export interface BackupStatus {
+  lastOffsiteAt: string | null;
+  lastOffsiteFile: string;
+  lastRestoreTestAt: string | null;
+  lastRestoreTestDetail: string;
+}
+export const DEFAULT_BACKUP_STATUS: BackupStatus = { lastOffsiteAt: null, lastOffsiteFile: "", lastRestoreTestAt: null, lastRestoreTestDetail: "" };
+
 export interface SettingsMap {
   schedule: ScheduleConfig;
   booking: BookingSettings;
@@ -153,6 +162,7 @@ export interface SettingsMap {
   templates: MessageTemplates;
   content: SiteContent;
   content_draft: SiteContent;
+  backup_status: BackupStatus;
 }
 export type SettingsKey = keyof SettingsMap;
 
@@ -166,6 +176,7 @@ const DEFAULTS: SettingsMap = {
   templates: DEFAULT_TEMPLATES,
   content: DEFAULT_CONTENT,
   content_draft: DEFAULT_CONTENT,
+  backup_status: DEFAULT_BACKUP_STATUS,
 };
 
 export async function getSetting<K extends SettingsKey>(key: K): Promise<SettingsMap[K]> {

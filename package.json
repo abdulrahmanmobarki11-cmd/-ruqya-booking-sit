@@ -13,7 +13,8 @@
     "db:migrate": "tsx --conditions=react-server scripts/migrate.ts",
     "db:seed-demo": "tsx --conditions=react-server scripts/seed-demo.ts",
     "user:create": "tsx --conditions=react-server scripts/create-user.ts",
-    "backup:export": "tsx --conditions=react-server scripts/export-backup.ts"
+    "backup:export": "tsx --conditions=react-server scripts/export-backup.ts",
+    "backup:record": "tsx --conditions=react-server scripts/backup-record.ts"
   },
   "engines": {
     "node": ">=20.9"

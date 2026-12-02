@@ -15,7 +15,7 @@ function AnchorFields({ prefix, a, title }: { prefix: string; a: Anchor; title: 
       <div className="filters">
         <div className="field"><label>النوع</label>
           <select name={`${prefix}_type`} defaultValue={a.type}><option value="fixed">وقت ثابت</option><option value="prayer">مرتبط بصلاة</option></select></div>
-        <div className="field"><label>الوقت الثابت (HH:MM)</label><input name={`${prefix}_time`} defaultValue={a.type === "fixed" ? a.time : ""} dir="ltr" placeholder="16:50" /></div>
+        <div className="field"><label>الوقت الثابت (HH:MM)</label><input name={`${prefix}_time`} defaultValue={a.type === "fixed" ? a.time : ""} dir="ltr" placeholder="16:40" /></div>
         <div className="field"><label>الصلاة</label>
           <select name={`${prefix}_prayer`} defaultValue={a.type === "prayer" ? a.prayer : "maghrib"}>
             {(["asr", "maghrib", "isha"] as const).map((p) => <option key={p} value={p}>{PRAYER_LABELS[p]}</option>)}</select></div>

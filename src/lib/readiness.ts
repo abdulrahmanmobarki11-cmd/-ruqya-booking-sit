@@ -44,7 +44,7 @@ export async function bookingReadiness(opts: { fresh?: boolean } = {}) {
   } catch { storageOk = false; }
   add("storage", storageOk, "تخزين خاص مشفّر للإيصالات", "اضبط UPLOADS_DIR على مجلد دائم خارج public، وAPP_ENCRYPTION_KEY (يولّده deploy/setup.sh).");
 
-  let coordOk = false, bankOk = false, policiesOk = false;
+  let coordOk = false, bankOk = false, policiesOk = false, offsiteOk = false, restoreOk = false;
   if (dbOk) {
     try {
       const c = await db.selectFrom("users").select((eb) => eb.fn.countAll<string>().as("n"))
@@ -54,6 +54,9 @@ export async function bookingReadiness(opts: { fresh?: boolean } = {}) {
       bankOk = bankConfigured(bank) && (!bank.iban || isValidSaIban(bank.iban));
       const published = await db.selectFrom("settings").select("key").where("key", "=", "content").executeTakeFirst();
       policiesOk = Boolean(published);
+      const bk = await getSetting("backup_status");
+      offsiteOk = Boolean(bk.lastOffsiteAt && Date.now() - Date.parse(bk.lastOffsiteAt) < 48 * 3600e3);
+      restoreOk = Boolean(bk.lastRestoreTestAt);
     } catch { /* تبقى false */ }
   }
   add("coordinator", coordOk, "حساب منسق فعلي مفعّل بالتحقق الثنائي", "أنشئ الحساب بالأمر npm run user:create، ثم ادخل وفعّل التحقق الثنائي.");
@@ -61,6 +64,10 @@ export async function bookingReadiness(opts: { fresh?: boolean } = {}) {
   const pub = siteConfig().pub;
   const urlOk = pub.startsWith("https://") && !/\/\/(localhost|127\.|0\.0\.0\.0|[^/]*\.localhost)/.test(pub);
   add("url", urlOk || !readinessEnforced(), "رابط عام ثابت (https)", "اضبط PUBLIC_SITE_URL على رابط العميل العام الدائم.");
+  add("offsite", offsiteOk, "نسخة احتياطية مشفّرة خارج الخادم (آخر 48 ساعة)",
+    "اضبط OFFSITE_REMOTE وBACKUP_PASSPHRASE في .env وأعدّ rclone، ثم شغّل: sudo bash deploy/backup-offsite.sh (يتكرر يوميًا تلقائيًا).");
+  add("restore", restoreOk, "اختبار استعادة ناجح من النسخة الخارجية",
+    "شغّل: sudo bash deploy/restore.sh --test (يستعيد آخر نسخة خارجية في قاعدة مؤقتة ويقارنها دون المساس بالبيانات الحية).");
   add("policies", policiesOk, "مراجعة سياسة الحجز والخصوصية ونشرهما", "راجع «محتوى الموقع» ثم اضغط «نشر» مرة واحدة على الأقل.");
 
   const enforced = readinessEnforced();

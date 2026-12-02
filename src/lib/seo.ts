@@ -77,6 +77,7 @@ export function serviceJsonLd(o: { lang: Lang; description: string; priceSar: nu
     description: o.description,
     url: urlFor("/", o.lang, base),
     provider: { "@type": "Person", name: o.lang === "en" ? "Sheikh Alaa Al-Mubaraki" : "الشيخ علاء المباركي" },
+    areaServed: { "@type": "City", name: o.lang === "en" ? "Jeddah" : "جدة" },
     availableLanguage: ["ar", "en"],
     offers: {
       "@type": "Offer", price: String(o.priceSar), priceCurrency: "SAR", url: urlFor("/book", o.lang, base),
