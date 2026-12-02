@@ -59,7 +59,9 @@ fi
 if ! grep -q '^BACKUP_PASSPHRASE=.' .env; then set_kv BACKUP_PASSPHRASE "$(openssl rand -hex 32)"; fi
 chmod 600 .env
 
-mkdir -p backups
+mkdir -p backups backups/pre-restore
+# النسخ المحلية فيها أسماء وأرقام جوال غير مشفّرة (أرقام الهوية مشفّرة): للمدير root فقط
+chmod 700 backups backups/pre-restore
 # نسخة خارجية يومية 3:17 فجرًا بتوقيت الخادم (لا تعمل حتى يُضبط OFFSITE_REMOTE؛ وتظهر النتيجة في «جاهزية الحجز»)
 printf 'SHELL=/bin/bash\n17 3 * * * root cd %s && bash deploy/backup-offsite.sh >> /var/log/ruqya-offsite.log 2>&1\n' "$(pwd)" > /etc/cron.d/ruqya-offsite
 chmod 644 /etc/cron.d/ruqya-offsite

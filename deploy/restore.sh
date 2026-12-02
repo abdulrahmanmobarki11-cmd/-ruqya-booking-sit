@@ -8,7 +8,8 @@
 #
 #   sudo bash deploy/restore.sh --apply <ملف.tar.enc>
 #       استعادة فعلية فوق البيانات الحية (بعد كارثة أو على خادم جديد). يطلب تأكيدًا مكتوبًا،
-#       ويأخذ قبلها نسخة محلية من الحالة الحالية في backups/.
+#       ويحفظ قبلها نسخة من الحالة الحالية (قاعدة البيانات + ملفات الإيصالات) في backups/pre-restore/
+#       (مجلد لا تحذف منه خدمة النسخ اليومية شيئًا).
 #       على خادم جديد: ضع .env الأصلي (بنفس APP_ENCRYPTION_KEY وBACKUP_PASSPHRASE) ثم شغّل setup.sh ثم هذا الأمر.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -44,6 +45,8 @@ RECEIPTS="$(tar -tf "$WORK/x/uploads.tar" | grep -c '^\./receipts/.\+' || true)"
 
 if [ "$MODE" = "--test" ]; then
   DB=ruqya_restore_test
+  # احذف القاعدة المؤقتة (وفيها بيانات مستعادة) حتى إن فشل الاختبار في منتصفه
+  trap 'docker compose exec -T db dropdb -U ruqya --if-exists "$DB" >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
   docker compose exec -T db dropdb -U ruqya --if-exists "$DB"
   docker compose exec -T db createdb -U ruqya "$DB"
   docker compose exec -T db pg_restore -U ruqya -d "$DB" --no-owner --exit-on-error < "$WORK/x/db.dump"
@@ -64,8 +67,12 @@ fi
 echo "تحذير: ستُستبدل قاعدة البيانات الحية وملفات الإيصالات بمحتوى: $(basename "$FILE")"
 read -rp "اكتب RESTORE للمتابعة: " OK
 [ "$OK" = "RESTORE" ] || { echo "أُلغي."; exit 1; }
-mkdir -p backups
-docker compose exec -T db pg_dump -U ruqya -d ruqya -Fc > "backups/before-restore-$(date -u +%Y%m%d-%H%M%S).dump"
+PRE="backups/pre-restore/$(date -u +%Y%m%d-%H%M%S)"
+mkdir -p "$PRE"
+docker compose exec -T db pg_dump -U ruqya -d ruqya -Fc > "$PRE/db.dump"
+docker compose exec -T app tar -C /app/storage/uploads -cf - . > "$PRE/uploads.tar"
+[ -s "$PRE/db.dump" ] && [ -s "$PRE/uploads.tar" ] || { echo "تعذّر حفظ الحالة الحالية — أُلغيت الاستعادة دون أي تغيير."; exit 1; }
+echo "حُفظت الحالة الحالية في $PRE (للتراجع عند الحاجة)."
 docker compose stop app cron
 docker compose exec -T db pg_restore -U ruqya -d ruqya --clean --if-exists --no-owner --exit-on-error < "$WORK/x/db.dump"
 docker compose run --rm --no-deps -T --entrypoint sh app -c 'rm -rf /app/storage/uploads/* && tar -C /app/storage/uploads -xf -' < "$WORK/x/uploads.tar"
